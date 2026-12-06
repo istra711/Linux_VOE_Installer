@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .i18n import t
 from .model import InstallPaths
 
 
@@ -106,19 +107,23 @@ def validate_install_paths(paths: InstallPaths) -> list[str]:
     """Check the complete layout before any directory is created."""
     errors: list[str] = []
     home = paths.home
-    errors += validate_managed_root(paths.base_dir, home, "Installationsordner")
-    errors += validate_managed_root(paths.openems_prefix, home, "openEMS-Prefix")
-    errors += validate_managed_root(paths.state_dir, home, "Statusordner")
+    errors += validate_managed_root(
+        paths.base_dir, home, t("installation directory", "Installationsordner")
+    )
+    errors += validate_managed_root(paths.openems_prefix, home, "openEMS prefix")
+    errors += validate_managed_root(
+        paths.state_dir, home, t("state directory", "Statusordner")
+    )
 
     for label, path, parent in (
-        ("App-Ordner", paths.app_dir, paths.base_dir),
+        (t("app directory", "App-Ordner"), paths.app_dir, paths.base_dir),
         ("venv", paths.venv_dir, paths.base_dir),
-        ("Arbeitsordner", paths.work_dir, paths.base_dir),
-        ("Template-Ordner", paths.template_dir, paths.base_dir),
-        ("Log-Ordner", paths.log_dir, paths.state_dir),
+        (t("work directory", "Arbeitsordner"), paths.work_dir, paths.base_dir),
+        (t("template directory", "Template-Ordner"), paths.template_dir, paths.base_dir),
+        (t("log directory", "Log-Ordner"), paths.log_dir, paths.state_dir),
     ):
         if not is_within(path, parent):
-            errors.append(f"{label}: {path} liegt nicht unter {parent}")
+            errors.append(f"{label}: {path} is not below {parent}")
 
     if paths.launcher.name != "visualopenems":
         errors.append("Launcher must be named 'visualopenems'")
@@ -139,7 +144,9 @@ def validate_install_paths(paths: InstallPaths) -> list[str]:
         errors.append(f"Desktop file: {paths.desktop_file} is outside {paths.data_home}")
     if not is_within(paths.icon_file, paths.data_home):
         errors.append(f"Icon: {paths.icon_file} is outside {paths.data_home}")
-    errors += validate_managed_root(paths.build_cache, home, "Build-Cache")
+    errors += validate_managed_root(
+        paths.build_cache, home, t("build cache", "Build-Cache")
+    )
 
     if any(_has_control_chars(str(p)) for p in paths.owned_path_candidates()):
         errors.append("One of the installation paths contains control characters")

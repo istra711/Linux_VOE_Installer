@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from . import __version__
+from .i18n import t
 from .apt import (
     OPTIONAL_OPENEMS_PACKAGES,
     apt_install,
@@ -77,8 +78,14 @@ def _validate_ref(ref: str, label: str) -> str:
     text = str(ref or "").strip()
     if not _REF_RE.match(text) or ".." in text:
         raise InstallerError(
-            f"{label}: ungültiger Git-Ref '{text}'. Erlaubt sind Tags/Branches "
-            "wie v0.37.0 oder master (keine Commits, Leerzeichen oder '..')."
+            t(
+                "{label}: invalid Git ref '{ref}'. Use a tag/branch such as "
+                "v0.37.0 or master (no commits, spaces or '..').",
+                "{label}: ungültiger Git-Ref '{ref}'. Erlaubt sind Tags/Branches "
+                "wie v0.37.0 oder master (keine Commits, Leerzeichen oder '..').",
+                label=label,
+                ref=text,
+            )
         )
     return text
 
@@ -87,7 +94,12 @@ def _validate_repo_url(url: str, label: str) -> str:
     text = str(url or "").strip()
     if not text.startswith("https://"):
         raise InstallerError(
-            f"{label}: nur https://-Repository-URLs werden akzeptiert: {text}"
+            t(
+                "{label}: only https:// repository URLs are accepted: {url}",
+                "{label}: nur https://-Repository-URLs werden akzeptiert: {url}",
+                label=label,
+                url=text,
+            )
         )
     return text
 
@@ -123,82 +135,135 @@ class Installer:
             return self.uninstall()
         if self.config.action in {"install", "reinstall"}:
             return self.install()
-        raise InstallerError(f"Unbekannte Aktion: {self.config.action}")
+        raise InstallerError(
+            t("Unknown action: {action}", "Unbekannte Aktion: {action}", action=self.config.action)
+        )
 
     # --------------------------------------------------------------- preflight
     def preflight(self, *, install: bool = True) -> None:
         if not sys.platform.startswith("linux"):
             raise InstallerError(
-                "Dieses Tool installiert VisualopenEMS nur unter Linux. "
-                "Unter Windows bitte die EXE verwenden."
+                t(
+                    "This tool installs VisualopenEMS on Linux only. "
+                    "On Windows, use the EXE instead.",
+                    "Dieses Tool installiert VisualopenEMS nur unter Linux. "
+                    "Unter Windows bitte die EXE verwenden.",
+                )
             )
         if is_root():
             raise InstallerError(
-                "Bitte nicht mit sudo/als root starten. Das Tool ruft sudo nur "
-                "für apt auf; die Installation selbst gehört dem Benutzer."
+                t(
+                    "Do not run with sudo/as root. The tool uses sudo only for "
+                    "apt; the installation itself belongs to the user.",
+                    "Bitte nicht mit sudo/als root starten. Das Tool ruft sudo nur "
+                    "für apt auf; die Installation selbst gehört dem Benutzer.",
+                )
             )
         if not self.os_info:
             self.os_info = detect_os()
         if install and not self.os_info.supported and not self.config.allow_untested_os:
             raise InstallerError(
-                f"{self.os_info.label} wird nicht unterstützt. "
-                "Erlaubt sind Ubuntu/Debian mit apt. Mit --allow-untested-os "
-                "kannst du trotzdem fortfahren."
+                t(
+                    "{label} is not supported. Ubuntu/Debian with apt is required; "
+                    "use --allow-untested-os to continue anyway.",
+                    "{label} wird nicht unterstützt. Erlaubt sind Ubuntu/Debian mit apt; "
+                    "mit --allow-untested-os kannst du trotzdem fortfahren.",
+                    label=self.os_info.label,
+                )
             )
         if install and not self.config.no_apt and not self.os_info.apt_available:
-            raise InstallerError("apt-get wurde nicht gefunden; dieses Tool benötigt apt.")
+            raise InstallerError(
+                t(
+                    "apt-get was not found; this tool requires apt.",
+                    "apt-get wurde nicht gefunden; dieses Tool benötigt apt.",
+                )
+            )
         if install:
             if not self.python_info:
                 self.python_info = detect_python(self.config.python)
             if not self.python_info.supported and not self.config.allow_untested_python:
                 raise InstallerError(
-                    f"Python {self.python_info.version_text} unter "
-                    f"{self.python_info.path} wird nicht unterstützt. "
-                    "VisualopenEMS benötigt Python 3.10-3.14; mit "
-                    "--allow-untested-python kannst du es trotzdem versuchen."
+                    t(
+                        "Python {version} at {path} is not supported. "
+                        "VisualopenEMS requires Python 3.10-3.14; use "
+                        "--allow-untested-python to try anyway.",
+                        "Python {version} unter {path} wird nicht unterstützt. "
+                        "VisualopenEMS benötigt Python 3.10-3.14; mit "
+                        "--allow-untested-python kannst du es trotzdem versuchen.",
+                        version=self.python_info.version_text,
+                        path=self.python_info.path,
+                    )
                 )
             if not self.python_info.has_ensurepip:
                 self.console.warning(
-                    "Dem Python fehlt ensurepip. Das Paket python3-venv wird "
-                    "installiert; danach wird es erneut geprüft."
+                    t(
+                        "Python lacks ensurepip. The python3-venv package will be "
+                        "installed and checked again.",
+                        "Dem Python fehlt ensurepip. Das Paket python3-venv wird "
+                        "installiert; danach wird es erneut geprüft.",
+                    )
                 )
 
         path_errors = validate_install_paths(self.paths)
         if path_errors:
-            raise InstallerError("Unsicherer Installationspfad:\n" + "\n".join(f"- {e}" for e in path_errors))
+            raise InstallerError(
+                t("Unsafe installation path:\n", "Unsicherer Installationspfad:\n")
+                + "\n".join(f"- {e}" for e in path_errors)
+            )
 
         if install:
             minimum = self.config.min_free_gb or (12.0 if not self.config.no_openems else 4.0)
             for label, target in (
-                ("Home", self.paths.home),
-                ("Basisordner", self.paths.base_dir),
-                ("openEMS-Prefix", self.paths.openems_prefix),
-                ("Build-Cache", self.paths.build_cache),
+                (t("home", "Home"), self.paths.home),
+                (t("base directory", "Basisordner"), self.paths.base_dir),
+                ("openEMS prefix", self.paths.openems_prefix),
+                (t("build cache", "Build-Cache"), self.paths.build_cache),
             ):
                 needed = disk_free_gb(target)
                 if needed < minimum:
                     raise InstallerError(
-                        f"Nur {needed:.1f} GB frei für {label} ({target}); "
-                        f"benötigt werden mindestens {minimum:.0f} GB "
-                        "(Build-Cache und openEMS-Quellcode inklusive)."
+                        t(
+                            "Only {free:.1f} GB free for {label} ({target}); "
+                            "at least {minimum:.0f} GB are required "
+                            "(build cache and openEMS source included).",
+                            "Nur {free:.1f} GB frei für {label} ({target}); "
+                            "benötigt werden mindestens {minimum:.0f} GB "
+                            "(Build-Cache und openEMS-Quellcode inklusive).",
+                            free=needed,
+                            label=label,
+                            target=target,
+                            minimum=minimum,
+                        )
                     )
             if not has_display():
                 self.console.warning(
-                    "Keine grafische Sitzung erkannt (DISPLAY/WAYLAND_DISPLAY fehlt). "
-                    "Die Installation funktioniert, die GUI lässt sich hier aber "
-                    "nicht starten."
+                    t(
+                        "No graphical session detected (DISPLAY/WAYLAND_DISPLAY missing). "
+                        "The installation works, but the GUI cannot start here.",
+                        "Keine grafische Sitzung erkannt (DISPLAY/WAYLAND_DISPLAY fehlt). "
+                        "Die Installation funktioniert, die GUI lässt sich hier aber "
+                        "nicht starten.",
+                    )
                 )
             if apt_lock_busy():
                 raise InstallerError(
-                    "Eine andere apt/dpkg-Instanz läuft. Bitte warten, bis sie "
-                    "beendet ist, und das Tool erneut starten."
+                    t(
+                        "Another apt/dpkg instance is running. Wait until it has "
+                        "finished and start the tool again.",
+                        "Eine andere apt/dpkg-Instanz läuft. Bitte warten, bis sie "
+                        "beendet ist, und das Tool erneut starten.",
+                    )
                 )
             if self.os_info.apt_available:
                 audit = self.runner.query(["dpkg", "--audit"], timeout=30)
                 if audit.output.strip():
                     self.console.warning(
-                        "dpkg --audit meldet ein Problem mit dem Paketsystem. "
-                        "Bitte zuerst prüfen; apt-Installationen können fehlschlagen:\n"
+                        t(
+                            "dpkg --audit reports a package-system problem. "
+                            "Please check it first; apt installations may fail:\n",
+                            "dpkg --audit meldet ein Problem mit dem Paketsystem. "
+                            "Bitte zuerst prüfen; apt-Installationen können fehlschlagen:\n",
+                        )
                         + "\n".join(audit.output.strip().splitlines()[:8])
                     )
 
@@ -221,13 +286,28 @@ class Installer:
         missing = missing_packages(self.runner, packages)
         self._print_plan(missing, packages)
         if self.config.dry_run:
-            self.console.success("Trockenlauf beendet - es wurden keine Änderungen vorgenommen.")
+            self.console.success(
+                t(
+                    "Dry run finished - no changes were made.",
+                    "Trockenlauf beendet - es wurden keine Änderungen vorgenommen.",
+                )
+            )
             return 0
         if not self.config.assume_yes and not self.console.ask_yes_no(
-            "Installation mit diesem Plan starten?", default=False, destructive=True
+            t(
+                "Start the installation with this plan?",
+                "Installation mit diesem Plan starten?",
+            ),
+            default=False,
+            destructive=True,
         ):
             self._restore_backups()
-            raise UserAbort("Installation vom Benutzer abgebrochen.")
+            raise UserAbort(
+                t(
+                    "Installation cancelled by the user.",
+                    "Installation vom Benutzer abgebrochen.",
+                )
+            )
 
         self._ensure_manifest(packages)
         try:
@@ -242,7 +322,7 @@ class Installer:
             self._mark_failed(exc)
             raise
         except UserAbort:
-            self._mark_failed(UserAbort("Vom Benutzer abgebrochen"))
+            self._mark_failed(UserAbort(t("Cancelled by user", "Vom Benutzer abgebrochen")))
             raise
 
         assert self.manifest is not None
@@ -261,26 +341,37 @@ class Installer:
             self.console.error(str(exc))
             return 2
         if manifest is None:
-            self.console.info("Keine vom Installer verwaltete VisualopenEMS-Installation gefunden.")
-            self.console.detail(f"Statusdatei: {self.store.path}")
+            self.console.info(
+                t(
+                    "No installer-managed VisualopenEMS installation found.",
+                    "Keine vom Installer verwaltete VisualopenEMS-Installation gefunden.",
+                )
+            )
+            self.console.detail(f"{t('State file', 'Statusdatei')}: {self.store.path}")
             self._report_unmanaged_paths()
             return 0
 
-        self.console.header("VisualopenEMS-Installation", f"Status: {manifest.status}")
-        self.console.kv("Basis", manifest.base_dir)
+        self.console.header(
+            t("VisualopenEMS installation", "VisualopenEMS-Installation"),
+            f"{t('Status', 'Status')}: {manifest.status}",
+        )
+        self.console.kv(t("Base", "Basis"), manifest.base_dir)
         self.console.kv("App", manifest.app_dir)
         self.console.kv("venv", manifest.venv_dir)
-        self.console.kv("openEMS", manifest.openems_prefix or "(nicht installiert)")
+        self.console.kv(
+            "openEMS",
+            manifest.openems_prefix or t("(not installed)", "(nicht installiert)"),
+        )
         self.console.kv("Launcher", manifest.launcher)
-        self.console.kv("Arbeitsordner", manifest.work_dir)
-        self.console.kv("Version", manifest.visualopenems_ref)
-        self.console.kv("openEMS-Version", manifest.openems_ref or "-")
+        self.console.kv(t("Work directory", "Arbeitsordner"), manifest.work_dir)
+        self.console.kv(t("Version", "Version"), manifest.visualopenems_ref)
+        self.console.kv(t("openEMS version", "openEMS-Version"), manifest.openems_ref or "-")
         if manifest.versions:
-            self.console.section("Erkannte Versionen")
+            self.console.section(t("Detected versions", "Erkannte Versionen"))
             for key, value in sorted(manifest.versions.items()):
                 self.console.kv(key, value)
 
-        self.console.section("Pfade")
+        self.console.section(t("Paths", "Pfade"))
         for path_text in manifest.owned_paths:
             path = Path(path_text)
             kind = path_kind(path)
@@ -295,7 +386,12 @@ class Installer:
             if result.returncode == 0:
                 self.console.success(result.output.strip())
             else:
-                self.console.warning("GUI-Import im venv schlägt fehl; siehe Log.")
+                self.console.warning(
+                    t(
+                        "GUI import in the venv failed; see the log.",
+                        "GUI-Import im venv schlägt fehl; siehe Log.",
+                    )
+                )
         return 0
 
     # ---------------------------------------------------------- uninstall flow
@@ -306,7 +402,10 @@ class Installer:
             raise InstallerError(str(exc)) from exc
         if manifest is None:
             raise InstallerError(
-                "Keine verwaltete Installation gefunden. Es wird nichts gelöscht."
+                t(
+                    "No managed installation found. Nothing will be deleted.",
+                    "Keine verwaltete Installation gefunden. Es wird nichts gelöscht.",
+                )
             )
         # Use the recorded layout, not the CLI defaults: this makes uninstall
         # work even when the installation used --base-dir/--openems-prefix.
@@ -314,56 +413,86 @@ class Installer:
         self.preflight(install=False)
         manifest = self.store.load()
         if manifest is None:
-            raise InstallerError("Die Statusdatei ist während der Prüfung verschwunden.")
+            raise InstallerError(
+                t(
+                    "The state file disappeared during the check.",
+                    "Die Statusdatei ist während der Prüfung verschwunden.",
+                )
+            )
         self.manifest = manifest
         self._show_manifest_paths(manifest)
         if self.config.dry_run:
-            self.console.success("Trockenlauf: Es wurde nichts gelöscht.")
+            self.console.success(
+                t("Dry run: nothing was deleted.", "Trockenlauf: Es wurde nichts gelöscht.")
+            )
             return 0
 
         if not self.config.assume_yes and not self.console.ask_yes_no(
-            "Diese verwaltete Installation wirklich entfernen?",
+            t(
+                "Really remove this managed installation?",
+                "Diese verwaltete Installation wirklich entfernen?",
+            ),
             default=False,
             destructive=True,
         ):
-            raise UserAbort("Deinstallation abgebrochen.")
+            raise UserAbort(t("Uninstall cancelled.", "Deinstallation abgebrochen."))
         if self.config.purge:
             if not self.console.confirm_phrase(
-                "Endgültiges Löschen der Installationsdateien bestätigen.",
-                "LOESCHEN",
+                t(
+                    "Confirm final deletion of the installation files.",
+                    "Endgültiges Löschen der Installationsdateien bestätigen.",
+                ),
+                t("DELETE", "LOESCHEN"),
                 enabled=not self.config.assume_yes,
             ):
-                raise UserAbort("Deinstallation abgebrochen.")
+                raise UserAbort(t("Uninstall cancelled.", "Deinstallation abgebrochen."))
 
         self._remove_owned_paths(manifest, include_openems=True)
         leftovers = [p for p in manifest.owned_paths if Path(p).exists() or Path(p).is_symlink()]
         if leftovers:
             raise InstallerError(
-                "Einige verwaltete Pfade konnten nicht sicher entfernt werden; "
-                "die Statusdatei bleibt erhalten. Übrig:\n  " + "\n  ".join(leftovers)
+                t(
+                    "Some managed paths could not be removed safely; the state "
+                    "file is kept. Remaining:\n  ",
+                    "Einige verwaltete Pfade konnten nicht sicher entfernt werden; "
+                    "die Statusdatei bleibt erhalten. Übrig:\n  ",
+                )
+                + "\n  ".join(leftovers)
             )
         if self.config.remove_work:
             self._remove_data_paths(manifest)
         else:
             self.console.info(
-                f"Arbeitsdaten bleiben erhalten: {manifest.work_dir} "
-                f"(mit --remove-work entfernbar)."
+                t(
+                    "Work data is kept: {path} (remove with --remove-work).",
+                    "Arbeitsdaten bleiben erhalten: {path} (mit --remove-work entfernbar).",
+                    path=manifest.work_dir,
+                )
             )
         if self.config.purge_cache:
             self._remove_cache_paths(manifest)
         else:
+            cache = manifest.cache_paths[0] if manifest.cache_paths else t("unknown", "unbekannt")
             self.console.info(
-                "Build-Cache bleibt erhalten "
-                f"({manifest.cache_paths[0] if manifest.cache_paths else 'unbekannt'}); "
-                "mit --purge-cache entfernbar."
+                t(
+                    "Build cache is kept ({path}); remove with --purge-cache.",
+                    "Build-Cache bleibt erhalten ({path}); mit --purge-cache entfernbar.",
+                    path=cache,
+                )
             )
         self._finalize_state_after_uninstall(manifest)
         if self.config.purge:
             self._remove_logs()
-        self.console.success("VisualopenEMS wurde entfernt.")
+        self.console.success(
+            t("VisualopenEMS has been removed.", "VisualopenEMS wurde entfernt.")
+        )
         self.console.info(
-            "apt-Pakete bleiben absichtlich installiert; sie werden von anderen "
-            "Programmen benötigt und nie automatisch entfernt."
+            t(
+                "apt packages remain installed on purpose; other programs need "
+                "them and they are never removed automatically.",
+                "apt-Pakete bleiben absichtlich installiert; sie werden von anderen "
+                "Programmen benötigt und nie automatisch entfernt.",
+            )
         )
         return 0
 
@@ -388,22 +517,33 @@ class Installer:
             )
         if mismatches:
             raise InstallerError(
-                "Es existiert bereits eine verwaltete Installation mit anderen "
-                "Pfaden:\n  " + "\n  ".join(mismatches) + "\n"
-                "Bitte zuerst 'install.py uninstall' mit denselben Pfaden "
-                "ausführen oder dieselben Pfade verwenden."
+                t(
+                    "A managed installation already exists with different paths:\n  ",
+                    "Es existiert bereits eine verwaltete Installation mit anderen Pfaden:\n  ",
+                )
+                + "\n  ".join(mismatches)
+                + "\n"
+                + t(
+                    "Run 'install.py uninstall' with the same paths first, or use the same paths.",
+                    "Bitte zuerst 'install.py uninstall' mit denselben Pfaden ausführen "
+                    "oder dieselben Pfade verwenden.",
+                )
             )
 
     def _handle_existing_install(self) -> None:
         assert self.manifest is not None
-        self.console.section("Vorhandene Installation")
-        self.console.kv("Status", self.manifest.status)
-        self.console.kv("Basis", self.manifest.base_dir)
-        self.console.kv("Version", self.manifest.visualopenems_ref)
+        self.console.section(t("Existing installation", "Vorhandene Installation"))
+        self.console.kv(t("Status", "Status"), self.manifest.status)
+        self.console.kv(t("Base", "Basis"), self.manifest.base_dir)
+        self.console.kv(t("Version", "Version"), self.manifest.visualopenems_ref)
         if self.config.dry_run:
             self.console.info(
-                "Trockenlauf: Die vorhandene verwaltete Installation würde "
-                "entfernt und neu aufgebaut. Es wird nichts gelöscht."
+                t(
+                    "Dry run: the existing managed installation would be removed "
+                    "and rebuilt. Nothing is deleted.",
+                    "Trockenlauf: Die vorhandene verwaltete Installation würde "
+                    "entfernt und neu aufgebaut. Es wird nichts gelöscht.",
+                )
             )
             return
         self._preserve_settings(Path(self.manifest.app_dir))
@@ -411,29 +551,45 @@ class Installer:
         if self.config.action == "install":
             if self.config.assume_yes:
                 raise InstallerError(
-                    "Es existiert eine verwaltete Installation. Nutze "
-                    "'install.py reinstall' oder 'install.py uninstall'."
+                    t(
+                        "A managed installation exists. Use 'install.py reinstall' "
+                        "or 'install.py uninstall'.",
+                        "Es existiert eine verwaltete Installation. Nutze "
+                        "'install.py reinstall' oder 'install.py uninstall'.",
+                    )
                 )
             if not self.console.ask_yes_no(
-                "Vorhandene verwaltete Installation ersetzen (Work/Templates bleiben)?",
+                t(
+                    "Replace the existing managed installation (work/templates are kept)?",
+                    "Vorhandene verwaltete Installation ersetzen (Work/Templates bleiben)?",
+                ),
                 default=False,
                 destructive=True,
             ):
-                raise UserAbort("Installation unverändert gelassen.")
+                raise UserAbort(
+                    t("Installation left unchanged.", "Installation unverändert gelassen.")
+                )
         elif not self.config.assume_yes:
             if not self.console.ask_yes_no(
-                "Vorhandene verwaltete Installation für die Neuinstallation entfernen?",
+                t(
+                    "Remove the existing managed installation for the new installation?",
+                    "Vorhandene verwaltete Installation für die Neuinstallation entfernen?",
+                ),
                 default=True,
                 destructive=True,
             ):
-                raise UserAbort("Neuinstallation abgebrochen.")
+                raise UserAbort(t("Reinstall cancelled.", "Neuinstallation abgebrochen."))
 
         self._remove_owned_paths(self.manifest, include_openems=True)
         leftovers = [p for p in self.manifest.owned_paths if Path(p).exists() or Path(p).is_symlink()]
         if leftovers:
             raise InstallerError(
-                "Die vorhandene Installation konnte nicht vollständig entfernt "
-                "werden. Es wird nichts überschrieben. Übrig:\n  "
+                t(
+                    "The existing installation could not be removed completely. "
+                    "Nothing will be overwritten. Remaining:\n  ",
+                    "Die vorhandene Installation konnte nicht vollständig entfernt "
+                    "werden. Es wird nichts überschrieben. Übrig:\n  ",
+                )
                 + "\n  ".join(leftovers)
             )
         # Work/templates may keep the base directory alive.  Re-mark it so the
@@ -450,25 +606,31 @@ class Installer:
     def _resolve_optional_choices(self) -> None:
         if self.config.freecad is None:
             self.config.freecad = self.console.ask_yes_no(
-                "FreeCAD installieren (optional, groß, für FCStd/STEP-Import)?",
+                t(
+                    "Install FreeCAD (optional, large, for FCStd/STEP import)?",
+                    "FreeCAD installieren (optional, groß, für FCStd/STEP-Import)?",
+                ),
                 default=False,
             )
         if self.config.ffmpeg is None:
             self.config.ffmpeg = self.console.ask_yes_no(
-                "FFmpeg installieren (optional, für MP4-Export)?",
+                t(
+                    "Install FFmpeg (optional, for MP4 export)?",
+                    "FFmpeg installieren (optional, für MP4-Export)?",
+                ),
                 default=True,
             )
 
     def _resolve_foreign_collisions(self) -> None:
         collisions: list[tuple[Path, str]] = []
         labels = {
-            self.paths.base_dir: "Installationsordner",
-            self.paths.app_dir: "App-Ordner",
-            self.paths.venv_dir: "Python-venv",
+            self.paths.base_dir: t("installation directory", "Installationsordner"),
+            self.paths.app_dir: t("app directory", "App-Ordner"),
+            self.paths.venv_dir: "Python venv",
             self.paths.launcher: "Launcher",
-            self.paths.desktop_file: "Desktop-Datei",
+            self.paths.desktop_file: t("desktop file", "Desktop-Datei"),
             self.paths.icon_file: "Icon",
-            self.paths.openems_prefix: "openEMS-Prefix",
+            self.paths.openems_prefix: "openEMS prefix",
         }
         for path, label in labels.items():
             if not (path.exists() or path.is_symlink()):
@@ -484,41 +646,74 @@ class Installer:
         if not collisions:
             return
 
-        self.console.warning("Folgende Pfade existieren bereits und sind nicht als verwaltet markiert:")
+        self.console.warning(
+            t(
+                "The following paths already exist and are not marked as managed:",
+                "Folgende Pfade existieren bereits und sind nicht als verwaltet markiert:",
+            )
+        )
         for path, label in collisions:
             self.console.bullet(
                 f"{label}: {path} ({path_kind(path)}, {human_size(path_size(path))})"
             )
         self.console.warning(
-            "Diese Pfade werden niemals automatisch gelöscht. Du kannst sie "
-            "sichern (umbenennen) oder einen anderen Pfad wählen."
+            t(
+                "These paths are never deleted automatically. You can back them "
+                "up (rename) or choose a different path.",
+                "Diese Pfade werden niemals automatisch gelöscht. Du kannst sie "
+                "sichern (umbenennen) oder einen anderen Pfad wählen.",
+            )
         )
         choice = self.console.ask_choice(
-            "Wie soll weiter vorgegangen werden?",
+            t("How should the installation continue?", "Wie soll weiter vorgegangen werden?"),
             [
-                ("a", "Abbrechen (Standard)"),
-                ("b", "Kollidierende Pfade als .backup-<Zeitstempel> umbenennen"),
-                ("c", "Abbrechen und andere Pfade per --base-dir/--openems-prefix wählen"),
+                ("a", t("Cancel (default)", "Abbrechen (Standard)")),
+                (
+                    "b",
+                    t(
+                        "Rename colliding paths to .backup-<timestamp>",
+                        "Kollidierende Pfade als .backup-<Zeitstempel> umbenennen",
+                    ),
+                ),
+                (
+                    "c",
+                    t(
+                        "Cancel and choose other paths via --base-dir/--openems-prefix",
+                        "Abbrechen und andere Pfade per --base-dir/--openems-prefix wählen",
+                    ),
+                ),
             ],
             default="a",
         )
         if choice == "b":
             if self.config.dry_run:
                 for path, _label in collisions:
-                    self.console.info(f"Trockenlauf: würde sichern: {path}")
+                    self.console.info(
+                        t("Dry run: would back up: {path}", "Trockenlauf: würde sichern: {path}", path=path)
+                    )
                 return
             for path, _label in sorted(collisions, key=lambda item: len(item[0].parts)):
                 if not (path.exists() or path.is_symlink()):
                     continue
                 backup = move_aside(path)
                 self.backups.append((path, backup))
-                self.console.info(f"Gesichert: {path} -> {backup}")
+                self.console.info(
+                    t("Backed up: {path} -> {backup}", "Gesichert: {path} -> {backup}", path=path, backup=backup)
+                )
             return
         if choice == "c":
             raise UserAbort(
-                "Bitte mit --base-dir und/oder --openems-prefix einen freien Pfad wählen."
+                t(
+                    "Choose a free path with --base-dir and/or --openems-prefix.",
+                    "Bitte mit --base-dir und/oder --openems-prefix einen freien Pfad wählen.",
+                )
             )
-        raise UserAbort("Installation abgebrochen, keine fremden Pfade verändert.")
+        raise UserAbort(
+            t(
+                "Installation cancelled, no foreign paths were changed.",
+                "Installation abgebrochen, keine fremden Pfade verändert.",
+            )
+        )
 
     def _restore_backups(self) -> None:
         """Undo our own backup renames if the plan was not started."""
@@ -527,7 +722,14 @@ class Installer:
                 if backup.exists() and not original.exists():
                     backup.rename(original)
             except OSError as exc:
-                self.console.warning(f"Backup konnte nicht zurückbenannt werden: {backup}: {exc}")
+                self.console.warning(
+                    t(
+                        "Backup could not be renamed back: {backup}: {error}",
+                        "Backup konnte nicht zurückbenannt werden: {backup}: {error}",
+                        backup=backup,
+                        error=exc,
+                    )
+                )
 
     def _is_managed_path(self, path: Path) -> bool:
         if path == self.paths.launcher:
@@ -558,53 +760,111 @@ class Installer:
     def _print_plan(self, missing: list[str], packages: list[str]) -> None:
         assert self.os_info is not None
         assert self.python_info is not None
-        self.console.header("Installationsplan", "VisualopenEMS + openEMS unter Linux")
-        self.console.section("System")
+        self.console.header(
+            t("Installation plan", "Installationsplan"),
+            t("VisualopenEMS + openEMS on Linux", "VisualopenEMS + openEMS unter Linux"),
+        )
+        self.console.section(t("System", "System"))
         self.console.kv("Distribution", self.os_info.label)
         self.console.kv("Python", f"{self.python_info.version_text} ({self.python_info.path})")
-        self.console.kv("Paketmanager", "apt" if self.os_info.apt_available else "nicht verfügbar")
-        self.console.kv("Freier Platz", f"{disk_free_gb(self.paths.home):.1f} GB")
+        self.console.kv(
+            t("Package manager", "Paketmanager"),
+            "apt" if self.os_info.apt_available else t("not available", "nicht verfügbar"),
+        )
+        self.console.kv(
+            t("Free space", "Freier Platz"), f"{disk_free_gb(self.paths.home):.1f} GB"
+        )
 
-        self.console.section("Ziele")
-        self.console.kv("Basis", str(self.paths.base_dir))
+        self.console.section(t("Targets", "Ziele"))
+        self.console.kv(t("Base", "Basis"), str(self.paths.base_dir))
         self.console.kv("App", str(self.paths.app_dir))
         self.console.kv("venv", str(self.paths.venv_dir))
-        self.console.kv("openEMS", "(übersprungen)" if self.config.no_openems else str(self.paths.openems_prefix))
+        self.console.kv(
+            "openEMS",
+            t("(skipped)", "(übersprungen)")
+            if self.config.no_openems
+            else str(self.paths.openems_prefix),
+        )
         self.console.kv("Launcher", str(self.paths.launcher))
-        self.console.kv("Arbeitsordner", str(self.paths.work_dir))
-        self.console.kv("Quelle", f"{self.config.source_ref} @ {self.config.source_repo}")
+        self.console.kv(t("Work directory", "Arbeitsordner"), str(self.paths.work_dir))
+        self.console.kv(t("Source", "Quelle"), f"{self.config.source_ref} @ {self.config.source_repo}")
         if not self.config.no_openems:
-            self.console.kv("openEMS-Quelle", f"{self.config.openems_ref} @ {self.config.openems_repo}")
+            self.console.kv(
+                t("openEMS source", "openEMS-Quelle"),
+                f"{self.config.openems_ref} @ {self.config.openems_repo}",
+            )
 
-        self.console.section("Pakete")
+        self.console.section(t("Packages", "Pakete"))
         self.console.detail(
-            f"{len(packages)} Pakete vorgesehen, davon {len(missing)} noch nicht installiert."
+            t(
+                "{total} packages planned, {missing} not installed yet.",
+                "{total} Pakete vorgesehen, davon {missing} noch nicht installiert.",
+                total=len(packages),
+                missing=len(missing),
+            )
         )
         if missing:
             for package in missing:
                 self.console.bullet(package)
         if self.config.no_apt:
-            self.console.warning("--no-apt: Es werden keine Systempakete installiert.")
+            self.console.warning(
+                t(
+                    "--no-apt: no system packages will be installed.",
+                    "--no-apt: Es werden keine Systempakete installiert.",
+                )
+            )
 
-        self.console.section("Sicherheitsregeln")
-        self.console.bullet("kein apt-get upgrade, dist-upgrade oder autoremove")
-        self.console.bullet("apt-get install mit --no-remove und --no-upgrade")
-        self.console.bullet("keine pip-Installation in das System-Python")
-        self.console.bullet("fremde Verzeichnisse werden nur nach Rückfrage umbenannt, nie gelöscht")
-        self.console.bullet("Work/Templates bleiben bei Reinstall und Uninstall erhalten")
+        self.console.section(t("Safety rules", "Sicherheitsregeln"))
+        self.console.bullet(
+            t(
+                "no apt-get upgrade, dist-upgrade or autoremove",
+                "kein apt-get upgrade, dist-upgrade oder autoremove",
+            )
+        )
+        self.console.bullet(
+            t(
+                "apt-get install with --no-remove and --no-upgrade",
+                "apt-get install mit --no-remove und --no-upgrade",
+            )
+        )
+        self.console.bullet(
+            t(
+                "no pip installation into the system Python",
+                "keine pip-Installation in das System-Python",
+            )
+        )
+        self.console.bullet(
+            t(
+                "foreign directories are only renamed after confirmation, never deleted",
+                "fremde Verzeichnisse werden nur nach Rückfrage umbenannt, nie gelöscht",
+            )
+        )
+        self.console.bullet(
+            t(
+                "work/templates are kept on reinstall and uninstall",
+                "Work/Templates bleiben bei Reinstall und Uninstall erhalten",
+            )
+        )
         if self.backups:
-            self.console.section("Bereits gesicherte fremde Pfade")
+            self.console.section(
+                t("Already backed-up foreign paths", "Bereits gesicherte fremde Pfade")
+            )
             for original, backup in self.backups:
                 self.console.bullet(f"{original} -> {backup}")
         if self.os_info.warnings:
-            self.console.section("Warnungen")
+            self.console.section(t("Warnings", "Warnungen"))
             for warning in self.os_info.warnings:
                 self.console.warning(warning)
         if self.python_info.warnings:
             for warning in self.python_info.warnings:
                 self.console.warning(warning)
         if self.config.dry_run:
-            self.console.info("Trockenlauf: Es wird nichts installiert oder geändert.")
+            self.console.info(
+                t(
+                    "Dry run: nothing will be installed or changed.",
+                    "Trockenlauf: Es wird nichts installiert oder geändert.",
+                )
+            )
 
     # --------------------------------------------------------------- apt stage
     def _ensure_apt(self, packages: list[str]) -> None:
@@ -612,7 +872,10 @@ class Installer:
         if self.config.no_apt:
             if required_missing:
                 raise InstallerError(
-                    "--no-apt wurde gesetzt, aber folgende Pakete fehlen:\n  "
+                    t(
+                        "--no-apt was set, but these packages are missing:\n  ",
+                        "--no-apt wurde gesetzt, aber folgende Pakete fehlen:\n  ",
+                    )
                     + "\n  ".join(required_missing)
                 )
             return
@@ -637,18 +900,35 @@ class Installer:
         privilege = getattr(self.runner, "privilege_command", "sudo")
         if not shutil.which(privilege):
             raise InstallerError(
-                f"{privilege} fehlt; apt-Pakete können nicht installiert werden."
+                t(
+                    "{privilege} is missing; apt packages cannot be installed.",
+                    "{privilege} fehlt; apt-Pakete können nicht installiert werden.",
+                    privilege=privilege,
+                )
             )
-        self.console.section("Systempakete")
+        self.console.section(t("System packages", "Systempakete"))
         self.console.warning(
-            f"{len(all_missing)} Pakete fehlen. Es wird ausschließlich apt-get install "
-            "verwendet (kein Upgrade, kein Entfernen)."
+            t(
+                "{count} packages are missing. Only apt-get install is used "
+                "(no upgrade, no removal).",
+                "{count} Pakete fehlen. Es wird ausschließlich apt-get install "
+                "verwendet (kein Upgrade, kein Entfernen).",
+                count=len(all_missing),
+            )
         )
         if not self.config.assume_yes and not self.console.ask_yes_no(
-            "Fehlende Systempakete jetzt installieren?",
+            t(
+                "Install the missing system packages now?",
+                "Fehlende Systempakete jetzt installieren?",
+            ),
             default=True,
         ):
-            raise UserAbort("Installation der Systempakete abgebrochen.")
+            raise UserAbort(
+                t(
+                    "System package installation cancelled.",
+                    "Installation der Systempakete abgebrochen.",
+                )
+            )
 
         if getattr(self.runner, "supports_credential_cache", True):
             self.runner.run(
@@ -657,11 +937,16 @@ class Installer:
                 mutating=True,
                 check=True,
                 echo=False,
-                description="sudo-Berechtigung prüfen",
+                description=t(
+                    "checking sudo permission", "sudo-Berechtigung prüfen"
+                ),
             )
         if apt_lists_are_stale():
             if self.console.ask_yes_no(
-                "apt-Paketlisten sind älter als 24 Stunden. Jetzt aktualisieren?",
+                t(
+                    "apt package lists are older than 24 hours. Update them now?",
+                    "apt-Paketlisten sind älter als 24 Stunden. Jetzt aktualisieren?",
+                ),
                 default=True,
             ):
                 apt_update(self.runner, self.console)
@@ -672,9 +957,16 @@ class Installer:
         )
         if unavailable:
             raise InstallerError(
-                "Diese benötigten Pakete sind in den apt-Quellen nicht verfügbar:\n  "
+                t(
+                    "These required packages are not available in the apt sources:\n  ",
+                    "Diese benötigten Pakete sind in den apt-Quellen nicht verfügbar:\n  ",
+                )
                 + "\n  ".join(unavailable)
-                + "\nBitte Universe/Repositorys prüfen; es wird nichts installiert."
+                + "\n"
+                + t(
+                    "Please check Universe/repositories; nothing will be installed.",
+                    "Bitte Universe/Repositorys prüfen; es wird nichts installiert.",
+                )
             )
         still_missing = missing_packages(self.runner, available)
         if still_missing:
@@ -695,23 +987,34 @@ class Installer:
                 apt_install(self.runner, self.console, optional_missing)
             except CommandError as exc:
                 self.console.warning(
-                    "Optionale Build-Pakete konnten nicht installiert werden; "
-                    f"die Installation läuft weiter: {exc}"
+                    t(
+                        "Optional build packages could not be installed; the "
+                        "installation continues: {error}",
+                        "Optionale Build-Pakete konnten nicht installiert werden; "
+                        "die Installation läuft weiter: {error}",
+                        error=exc,
+                    )
                 )
 
         remaining = verify_packages(self.runner, available)
         if remaining:
             raise InstallerError(
-                "Nach der Installation fehlen weiterhin:\n  " + "\n  ".join(remaining)
+                t(
+                    "Still missing after installation:\n  ",
+                    "Nach der Installation fehlen weiterhin:\n  ",
+                )
+                + "\n  ".join(remaining)
             )
-        self.console.success("Systempakete sind vollständig.")
+        self.console.success(
+            t("System packages are complete.", "Systempakete sind vollständig.")
+        )
 
     # ------------------------------------------------------------- app install
     def _install_application(self) -> None:
         assert self.manifest is not None
         assert self.python_info is not None
-        _validate_repo_url(self.config.source_repo, "VisualOpenEMS-Repository")
-        ref = _validate_ref(self.config.source_ref, "VisualOpenEMS-Ref")
+        _validate_repo_url(self.config.source_repo, "VisualOpenEMS repository")
+        ref = _validate_ref(self.config.source_ref, "VisualOpenEMS ref")
         self.console.section("VisualopenEMS")
         self.paths.base_dir.mkdir(parents=True, exist_ok=True)
         self.paths.state_dir.mkdir(parents=True, exist_ok=True)
@@ -726,9 +1029,11 @@ class Installer:
                 if target.exists() and target.is_dir() and is_empty_dir(target):
                     target.rmdir()
                 elif target.exists() or target.is_symlink():
-                    raise InstallerError(f"Ziel existiert bereits: {target}")
+                    raise InstallerError(
+                        t("Target already exists: {target}", "Ziel existiert bereits: {target}", target=target)
+                    )
 
-            self.console.step(1, "Klonen des Quellcodes ...")
+            self.console.step(1, t("Cloning the source code ...", "Klonen des Quellcodes ..."))
             self.runner.run(
                 [
                     "git",
@@ -752,9 +1057,14 @@ class Installer:
                 timeout=600,
             )
             if not (staging_app / "main.py").is_file():
-                raise InstallerError("Der geklonte Quellcode enthält main.py nicht.")
+                raise InstallerError(
+                    t(
+                        "The cloned source code does not contain main.py.",
+                        "Der geklonte Quellcode enthält main.py nicht.",
+                    )
+                )
 
-            self.console.step(2, "Python-venv anlegen ...")
+            self.console.step(2, t("Creating the Python venv ...", "Python-venv anlegen ..."))
             venv_created = True
             self.runner.run(
                 [str(self.python_info.path), "-m", "venv", str(self.paths.venv_dir)],
@@ -764,10 +1074,21 @@ class Installer:
             )
             venv_python = self.paths.venv_dir / "bin" / "python"
             if not venv_python.is_file():
-                raise InstallerError("venv wurde angelegt, aber bin/python fehlt.")
+                raise InstallerError(
+                    t(
+                        "The venv was created but bin/python is missing.",
+                        "venv wurde angelegt, aber bin/python fehlt.",
+                    )
+                )
             env = self._venv_env(self.paths.venv_dir, None)
 
-            self.console.step(3, "GUI-Abhängigkeiten installieren (kann einige Minuten dauern) ...")
+            self.console.step(
+                3,
+                t(
+                    "Installing GUI dependencies (this can take a few minutes) ...",
+                    "GUI-Abhängigkeiten installieren (kann einige Minuten dauern) ...",
+                ),
+            )
             self.runner.run(
                 [str(venv_python), "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel"],
                 env=env,
@@ -783,7 +1104,7 @@ class Installer:
                 echo=self.config.verbose,
                 timeout=3600,
             )
-            self.console.step(4, "easyMesh4openEMS installieren ...")
+            self.console.step(4, t("Installing easyMesh4openEMS ...", "easyMesh4openEMS installieren ..."))
             self.runner.run(
                 [str(venv_python), "-m", "pip", "install", str(staging_app / "third_party" / "easyMesh4openEMS")],
                 cwd=staging_app,
@@ -793,7 +1114,7 @@ class Installer:
                 timeout=900,
             )
 
-            self.console.step(5, "Quellcode an den Zielort verschieben ...")
+            self.console.step(5, t("Moving the source code to its target ...", "Quellcode an den Zielort verschieben ..."))
             staging_app.rename(self.paths.app_dir)
             app_moved = True
             write_marker(self.paths.app_dir, kind="app", state_file=self.store.path, version=__version__)
@@ -802,7 +1123,13 @@ class Installer:
             self.manifest.add_owned(self.paths.venv_dir)
             self.manifest.visualopenems_ref = ref
             self.store.save(self.manifest)
-            self.console.success(f"VisualopenEMS-Quellcode: {self.paths.app_dir}")
+            self.console.success(
+                t(
+                    "VisualopenEMS source: {path}",
+                    "VisualopenEMS-Quellcode: {path}",
+                    path=self.paths.app_dir,
+                )
+            )
         except Exception:
             if staging_app.exists():
                 shutil.rmtree(staging_app, ignore_errors=True)
@@ -815,8 +1142,8 @@ class Installer:
     # ------------------------------------------------------------ openEMS build
     def _install_openems(self) -> None:
         assert self.manifest is not None
-        _validate_repo_url(self.config.openems_repo, "openEMS-Repository")
-        ref = _validate_ref(self.config.openems_ref, "openEMS-Ref")
+        _validate_repo_url(self.config.openems_repo, "openEMS repository")
+        ref = _validate_ref(self.config.openems_ref, "openEMS ref")
         self.console.section("openEMS / CSXCAD")
         self._prepare_openems_cache(ref)
         prefix = self.paths.openems_prefix
@@ -838,8 +1165,12 @@ class Installer:
             )
             if check.returncode != 0:
                 self.console.warning(
-                    "Die openEMS-Abhängigkeitsprüfung meldet fehlende Pakete. "
-                    "Der Build wird trotzdem versucht; Details:\n"
+                    t(
+                        "The openEMS dependency check reports missing packages. "
+                        "The build will still be attempted; details:\n",
+                        "Die openEMS-Abhängigkeitsprüfung meldet fehlende Pakete. "
+                        "Der Build wird trotzdem versucht; Details:\n",
+                    )
                     + "\n".join(check.output.strip().splitlines()[-12:])
                 )
 
@@ -848,8 +1179,12 @@ class Installer:
         env["OPENEMS_INSTALL_PATH"] = str(prefix)
         env["OPENEMS_NOSCM"] = "1"
         self.console.info(
-            "openEMS wird aus dem Quellcode gebaut. Das kann 10-40 Minuten dauern "
-            "und viel CPU/Plattenplatz verwenden."
+            t(
+                "openEMS is built from source. This can take 10-40 minutes and "
+                "use a lot of CPU and disk space.",
+                "openEMS wird aus dem Quellcode gebaut. Das kann 10-40 Minuten dauern "
+                "und viel CPU/Plattenplatz verwenden.",
+            )
         )
         self.runner.run(
             ["bash", str(self.paths.build_cache / "update_openEMS.sh"), str(prefix), "--python"],
@@ -859,18 +1194,27 @@ class Installer:
             echo=True,
             timeout=7200,
         )
-        self.console.success("openEMS/CSXCAD-Build beendet.")
+        self.console.success(
+            t("openEMS/CSXCAD build finished.", "openEMS/CSXCAD-Build beendet.")
+        )
 
     def _prepare_openems_cache(self, ref: str) -> None:
         cache = self.paths.build_cache
         cache.parent.mkdir(parents=True, exist_ok=True)
         if cache.exists() and not (cache / ".git").is_dir():
             raise InstallerError(
-                f"Build-Cache existiert, ist aber kein Git-Repository: {cache}\n"
-                "Bitte --openems-cache auf einen freien Pfad setzen."
+                t(
+                    "Build cache exists but is not a Git repository: {cache}\n"
+                    "Set --openems-cache to a free path.",
+                    "Build-Cache existiert, ist aber kein Git-Repository: {cache}\n"
+                    "Bitte --openems-cache auf einen freien Pfad setzen.",
+                    cache=cache,
+                )
             )
         if not cache.exists():
-            self.console.info(f"Klonen von openEMS {ref} ...")
+            self.console.info(
+                t("Cloning openEMS {ref} ...", "Klonen von openEMS {ref} ...", ref=ref)
+            )
             self.runner.run(
                 [
                     "git",
@@ -892,8 +1236,13 @@ class Installer:
         remote = self.runner.query(["git", "-C", str(cache), "remote", "get-url", "origin"])
         if remote.returncode != 0 or remote.output.strip().rstrip("/").removesuffix(".git") != self.config.openems_repo.rstrip("/").removesuffix(".git"):
             raise InstallerError(
-                f"Build-Cache {cache} gehört zu einem anderen Repository. "
-                "Bitte --openems-cache auf einen freien Pfad setzen."
+                t(
+                    "Build cache {cache} belongs to a different repository. "
+                    "Set --openems-cache to a free path.",
+                    "Build-Cache {cache} gehört zu einem anderen Repository. "
+                    "Bitte --openems-cache auf einen freien Pfad setzen.",
+                    cache=cache,
+                )
             )
         self.runner.run(
             ["git", "-C", str(cache), "fetch", "--tags", "--force", "origin"],
@@ -917,7 +1266,7 @@ class Installer:
     # --------------------------------------------------------- app configuration
     def _configure_application(self) -> None:
         assert self.manifest is not None
-        self.console.section("Konfiguration")
+        self.console.section(t("Configuration", "Konfiguration"))
         settings_path = self.paths.app_dir / "app_settings.json"
         settings = dict(self.preserved_settings or {})
         if not isinstance(settings, dict):
@@ -946,11 +1295,17 @@ class Installer:
             settings_path,
             json.dumps(settings, indent=2) + "\n",
         )
-        self.console.success(f"Settings geschrieben: {settings_path}")
+        self.console.success(
+            t(
+                "Settings written: {path}",
+                "Settings geschrieben: {path}",
+                path=settings_path,
+            )
+        )
 
     def _create_launcher(self) -> None:
         assert self.manifest is not None
-        self.console.section("Launcher und Desktop-Eintrag")
+        self.console.section(t("Launcher and desktop entry", "Launcher und Desktop-Eintrag"))
         self.paths.launcher.parent.mkdir(parents=True, exist_ok=True)
         self.paths.desktop_file.parent.mkdir(parents=True, exist_ok=True)
         self.paths.icon_file.parent.mkdir(parents=True, exist_ok=True)
@@ -965,7 +1320,7 @@ class Installer:
             )
         launcher = (
             "#!/usr/bin/env bash\n"
-            f"# {_MANAGED_LAUNCHER_MARK}; Änderungen werden überschrieben.\n"
+            f"# {_MANAGED_LAUNCHER_MARK}; changes are overwritten.\n"
             "set -euo pipefail\n"
             f"APP_DIR={shlex.quote(str(self.paths.app_dir))}\n"
             f"VENV={shlex.quote(str(self.paths.venv_dir))}\n"
@@ -980,7 +1335,9 @@ class Installer:
         if icon_src.is_file():
             shutil.copy2(icon_src, self.paths.icon_file)
         else:
-            self.console.warning(f"App-Icon fehlt: {icon_src}")
+            self.console.warning(
+                t("App icon missing: {path}", "App-Icon fehlt: {path}", path=icon_src)
+            )
         exec_launcher = str(self.paths.launcher).replace('"', '\\"')
         exec_icon = str(self.paths.icon_file).replace('"', '\\"')
         try_exec = (
@@ -1008,11 +1365,16 @@ class Installer:
         for path in (self.paths.launcher, self.paths.desktop_file, self.paths.icon_file):
             self.manifest.add_owned(path)
         self.store.save(self.manifest)
-        self.console.success(f"Starten mit: {self.paths.launcher}")
+        self.console.success(
+            t("Start with: {path}", "Starten mit: {path}", path=self.paths.launcher)
+        )
         if str(self.paths.launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):
             self.console.warning(
-                f"{self.paths.launcher.parent} ist nicht auf PATH; nutze den "
-                "Desktop-Eintrag oder den vollen Pfad."
+                t(
+                    "{path} is not on PATH; use the desktop entry or the full path.",
+                    "{path} ist nicht auf PATH; nutze den Desktop-Eintrag oder den vollen Pfad.",
+                    path=self.paths.launcher.parent,
+                )
             )
         for command in ("desktop-file-validate", "update-desktop-database"):
             if shutil.which(command):
@@ -1024,11 +1386,13 @@ class Installer:
     # ------------------------------------------------------------------ verify
     def _verify_installation(self) -> None:
         assert self.manifest is not None
-        self.console.section("Verifikation")
+        self.console.section(t("Verification", "Verifikation"))
         env = self._venv_env(self.paths.venv_dir, self.paths.openems_prefix if not self.config.no_openems else None)
         venv_python = self.paths.venv_dir / "bin" / "python"
         if not venv_python.is_file():
-            raise InstallerError(f"venv-Python fehlt: {venv_python}")
+            raise InstallerError(
+                t("venv Python missing: {path}", "venv-Python fehlt: {path}", path=venv_python)
+            )
 
         imports = "import PySide6, vtk, numpy, scipy, matplotlib, h5py, skrf, easyMesh"
         if not self.config.no_openems:
@@ -1057,16 +1421,37 @@ class Installer:
         try:
             versions = json.loads(result.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError) as exc:
-            raise InstallerError(f"Verifikation lieferte keine gültige Ausgabe: {result.output[-500:]}") from exc
+            raise InstallerError(
+                t(
+                    "Verification returned no valid output: {output}",
+                    "Verifikation lieferte keine gültige Ausgabe: {output}",
+                    output=result.output[-500:],
+                )
+            ) from exc
         self.manifest.versions = {str(k): str(v) for k, v in versions.items()}
 
         if not self.config.no_openems:
             if not (self.paths.openems_prefix / "lib").exists() and not (self.paths.openems_prefix / "lib64").exists():
-                raise InstallerError(f"openEMS-Bibliotheksordner fehlt unter {self.paths.openems_prefix}")
+                raise InstallerError(
+                    t(
+                        "openEMS library directory is missing under {path}",
+                        "openEMS-Bibliotheksordner fehlt unter {path}",
+                        path=self.paths.openems_prefix,
+                    )
+                )
             self.console.success(
-                f"openEMS importierbar ({versions.get('openems') or 'Version unbekannt'})"
+                t(
+                    "openEMS importable ({version})",
+                    "openEMS importierbar ({version})",
+                    version=versions.get("openems") or t("unknown version", "Version unbekannt"),
+                )
             )
-        self.console.success("Python-Abhängigkeiten und Qt/VTK sind importierbar.")
+        self.console.success(
+            t(
+                "Python dependencies and Qt/VTK are importable.",
+                "Python-Abhängigkeiten und Qt/VTK sind importierbar.",
+            )
+        )
 
         # Qt needs a platform plugin even for a headless smoke test.
         qt_env = dict(env)
@@ -1088,9 +1473,15 @@ class Installer:
             self.console.success(qt.output.strip())
         else:
             self.console.warning(
-                "Qt konnte im Offscreen-Modus nicht starten. Das ist auf einem "
-                "headless System normal; auf dem Desktop fehlen ggf. XCB-Pakete. "
-                f"Ausgabe: {qt.output.strip()[:300]}"
+                t(
+                    "Qt could not start in offscreen mode. This is normal on a "
+                    "headless system; on a desktop, XCB packages may be missing. "
+                    "Output: {output}",
+                    "Qt konnte im Offscreen-Modus nicht starten. Das ist auf einem "
+                    "headless System normal; auf dem Desktop fehlen ggf. XCB-Pakete. "
+                    "Ausgabe: {output}",
+                    output=qt.output.strip()[:300],
+                )
             )
 
         if not self.config.no_openems:
@@ -1109,7 +1500,10 @@ class Installer:
                     self.console.success("tests/verify_imports.py: PASS")
                 else:
                     self.console.warning(
-                        "tests/verify_imports.py meldet Probleme:\n"
+                        t(
+                            "tests/verify_imports.py reports problems:\n",
+                            "tests/verify_imports.py meldet Probleme:\n",
+                        )
                         + "\n".join(result.output.strip().splitlines()[-15:])
                     )
         self.store.save(self.manifest)
@@ -1124,13 +1518,23 @@ class Installer:
         existing = [p for p in candidates if p.exists() or p.is_symlink()]
         if not existing:
             return
-        self.console.section("Entfernen der verwalteten Dateien")
+        self.console.section(
+            t("Removing managed files", "Entfernen der verwalteten Dateien")
+        )
         for path in sorted(existing, key=lambda p: len(p.parts), reverse=True):
             if not self._removal_is_safe(path, manifest):
-                self.console.warning(f"Übersprungen (nicht mehr als verwaltet erkennbar): {path}")
+                self.console.warning(
+                    t(
+                        "Skipped (no longer recognisable as managed): {path}",
+                        "Übersprungen (nicht mehr als verwaltet erkennbar): {path}",
+                        path=path,
+                    )
+                )
                 continue
             size = human_size(path_size(path))
-            self.console.info(f"Entferne {path} ({size}) ...")
+            self.console.info(
+                t("Removing {path} ({size}) ...", "Entferne {path} ({size}) ...", path=path, size=size)
+            )
             remove_path(path, owned_paths=manifest.owned_paths, home=self.paths.home)
             manifest.owned_paths = [p for p in manifest.owned_paths if str(Path(p)) != str(path)]
             self.store.save(manifest)
@@ -1170,10 +1574,22 @@ class Installer:
             if not path.exists():
                 continue
             if not is_within(path, manifest.base_dir) or path.resolve(strict=False) == Path(manifest.base_dir).resolve(strict=False):
-                self.console.warning(f"Arbeitsdaten außerhalb des Basisordners übersprungen: {path}")
+                self.console.warning(
+                    t(
+                        "Work data outside the base directory skipped: {path}",
+                        "Arbeitsdaten außerhalb des Basisordners übersprungen: {path}",
+                        path=path,
+                    )
+                )
                 continue
             if path.is_symlink():
-                self.console.warning(f"Arbeitsdaten sind ein Symlink und werden nicht verfolgt: {path}")
+                self.console.warning(
+                    t(
+                        "Work data is a symlink and is not followed: {path}",
+                        "Arbeitsdaten sind ein Symlink und werden nicht verfolgt: {path}",
+                        path=path,
+                    )
+                )
                 continue
             errors = validate_for_removal(
                 path,
@@ -1181,11 +1597,22 @@ class Installer:
                 home=self.paths.home,
             )
             if errors:
-                self.console.warning(f"Arbeitsdaten werden nicht gelöscht: {'; '.join(errors)}")
+                self.console.warning(
+                    t(
+                        "Work data will not be deleted: {errors}",
+                        "Arbeitsdaten werden nicht gelöscht: {errors}",
+                        errors="; ".join(errors),
+                    )
+                )
                 continue
             size = human_size(path_size(path))
             if self.config.assume_yes or self.console.ask_yes_no(
-                f"Arbeitsdaten wirklich löschen: {path} ({size})?",
+                t(
+                    "Really delete work data: {path} ({size})?",
+                    "Arbeitsdaten wirklich löschen: {path} ({size})?",
+                    path=path,
+                    size=size,
+                ),
                 default=False,
                 destructive=True,
             ):
@@ -1195,7 +1622,9 @@ class Installer:
         for path in (Path(p) for p in manifest.cache_paths):
             if not path.exists():
                 continue
-            path_errors = validate_managed_root(path, self.paths.home, "Build-Cache")
+            path_errors = validate_managed_root(
+                path, self.paths.home, t("build cache", "Build-Cache")
+            )
             path_errors += validate_for_removal(
                 path,
                 owned_paths=[str(path)],
@@ -1203,12 +1632,22 @@ class Installer:
             )
             if path_errors:
                 self.console.warning(
-                    f"Cache wird nicht gelöscht ({'; '.join(path_errors)}): {path}"
+                    t(
+                        "Cache will not be deleted ({errors}): {path}",
+                        "Cache wird nicht gelöscht ({errors}): {path}",
+                        errors="; ".join(path_errors),
+                        path=path,
+                    )
                 )
                 continue
             size = human_size(path_size(path))
             if self.config.assume_yes or self.console.ask_yes_no(
-                f"Build-Cache wirklich löschen: {path} ({size})?",
+                t(
+                    "Really delete the build cache: {path} ({size})?",
+                    "Build-Cache wirklich löschen: {path} ({size})?",
+                    path=path,
+                    size=size,
+                ),
                 default=False,
                 destructive=True,
             ):
@@ -1335,11 +1774,22 @@ class Installer:
         try:
             data = json.loads(settings.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            self.console.warning(f"Vorhandene app_settings.json kann nicht gelesen werden: {exc}")
+            self.console.warning(
+                t(
+                    "Existing app_settings.json cannot be read: {error}",
+                    "Vorhandene app_settings.json kann nicht gelesen werden: {error}",
+                    error=exc,
+                )
+            )
             return
         if isinstance(data, dict):
             self.preserved_settings = data
-            self.console.info("Vorhandene GUI-Einstellungen werden übernommen.")
+            self.console.info(
+                t(
+                    "Existing GUI settings will be kept.",
+                    "Vorhandene GUI-Einstellungen werden übernommen.",
+                )
+            )
 
     def _mark_failed(self, exc: Exception) -> None:
         if self.manifest is None:
@@ -1350,15 +1800,23 @@ class Installer:
             self.store.save(self.manifest)
         except OSError:
             pass
-        self.console.error(f"Installation fehlgeschlagen: {exc}")
-        self.console.info(f"Log: {self.runner.log_path}")
+        self.console.error(
+            t("Installation failed: {error}", "Installation fehlgeschlagen: {error}", error=exc)
+        )
+        self.console.info(f"{t('Log', 'Log')}: {self.runner.log_path}")
         self.console.info(
-            "Die bisher erstellten Dateien sind in der Statusdatei vermerkt. "
-            "Erneut starten zum Fortsetzen oder 'install.py uninstall' zum Aufräumen."
+            t(
+                "Files created so far are recorded in the state file. Start again "
+                "to continue or run 'install.py uninstall' to clean up.",
+                "Die bisher erstellten Dateien sind in der Statusdatei vermerkt. "
+                "Erneut starten zum Fortsetzen oder 'install.py uninstall' zum Aufräumen.",
+            )
         )
 
     def _show_manifest_paths(self, manifest: Manifest) -> None:
-        self.console.section("Zu entfernende verwaltete Pfade")
+        self.console.section(
+            t("Managed paths to remove", "Zu entfernende verwaltete Pfade")
+        )
         total = 0
         for text in manifest.owned_paths:
             path = Path(text)
@@ -1366,7 +1824,7 @@ class Installer:
             size = path_size(path) if kind != "missing" else 0
             total += size
             self.console.kv(path.name or str(path), f"{kind:<8} {human_size(size):<10} {path}")
-        self.console.info(f"Gesamt: {human_size(total)}")
+        self.console.info(f"{t('Total', 'Gesamt')}: {human_size(total)}")
 
     def _report_unmanaged_paths(self) -> None:
         known = [
@@ -1378,24 +1836,45 @@ class Installer:
         existing = [p for p in known if p.exists() or p.is_symlink()]
         if not existing:
             return
-        self.console.section("Gefundene, aber nicht verwaltete Pfade")
+        self.console.section(
+            t("Found paths that are not managed", "Gefundene, aber nicht verwaltete Pfade")
+        )
         for path in existing:
             self.console.bullet(f"{path} ({path_kind(path)})")
         self.console.info(
-            "Diese Pfade werden nicht automatisch gelöscht. Bitte manuell prüfen."
+            t(
+                "These paths are not deleted automatically. Please check them manually.",
+                "Diese Pfade werden nicht automatisch gelöscht. Bitte manuell prüfen.",
+            )
         )
 
     def _print_success(self) -> None:
         assert self.manifest is not None
-        self.console.section("Fertig")
-        self.console.success(f"VisualopenEMS {self.config.source_ref} ist installiert.")
+        self.console.section(t("Done", "Fertig"))
+        self.console.success(
+            t(
+                "VisualopenEMS {ref} is installed.",
+                "VisualopenEMS {ref} ist installiert.",
+                ref=self.config.source_ref,
+            )
+        )
         if not self.config.no_openems:
-            self.console.success(f"openEMS {self.config.openems_ref} ist installiert.")
-        self.console.kv("Starten", str(self.paths.launcher))
-        self.console.kv("Arbeitsordner", str(self.paths.work_dir))
-        self.console.kv("Log", str(self.runner.log_path))
+            self.console.success(
+                t(
+                    "openEMS {ref} is installed.",
+                    "openEMS {ref} ist installiert.",
+                    ref=self.config.openems_ref,
+                )
+            )
+        self.console.kv(t("Start", "Starten"), str(self.paths.launcher))
+        self.console.kv(t("Work directory", "Arbeitsordner"), str(self.paths.work_dir))
+        self.console.kv(t("Log", "Log"), str(self.runner.log_path))
         self.console.info("")
         self.console.info(
-            "Hinweis: apt-Pakete bleiben installiert; 'install.py uninstall' "
-            "entfernt nur die verwalteten VisualopenEMS/openEMS-Dateien."
+            t(
+                "Note: apt packages remain installed; 'install.py uninstall' "
+                "removes only the managed VisualopenEMS/openEMS files.",
+                "Hinweis: apt-Pakete bleiben installiert; 'install.py uninstall' "
+                "entfernt nur die verwalteten VisualopenEMS/openEMS-Dateien.",
+            )
         )

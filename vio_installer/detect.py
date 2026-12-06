@@ -10,6 +10,7 @@ import sys
 import time
 from pathlib import Path
 
+from .i18n import t
 from .model import OsInfo, PythonInfo
 
 
@@ -58,11 +59,19 @@ def detect_os(release_path: Path | str = Path("/etc/os-release")) -> OsInfo:
     """Classify the distribution and whether this installer supports it."""
     path = Path(release_path)
     if not path.is_file():
-        raise DetectionError(f"{path} not found; cannot identify the distribution")
+        raise DetectionError(
+            t(
+                "{path} not found; cannot identify the distribution",
+                "{path} nicht gefunden; Distribution kann nicht erkannt werden",
+                path=path,
+            )
+        )
     try:
         data = parse_os_release_text(path.read_text(encoding="utf-8", errors="replace"))
     except OSError as exc:
-        raise DetectionError(f"cannot read {path}: {exc}") from exc
+        raise DetectionError(
+            t("cannot read {path}: {error}", "kann {path} nicht lesen: {error}", path=path, error=exc)
+        ) from exc
 
     os_id = data.get("ID", "").strip().lower()
     id_like = tuple(
@@ -80,55 +89,95 @@ def detect_os(release_path: Path | str = Path("/etc/os-release")) -> OsInfo:
         supported = apt_available
         if version and not _version_at_least(version, (23, 4)):
             warnings.append(
-                f"Ubuntu {version_id} is older than the target range (23.04+); "
-                "the installation can still work but is not the primary target."
+                t(
+                    "Ubuntu {version} is older than the target range (23.04+); "
+                    "the installation can still work but is not the primary target.",
+                    "Ubuntu {version} ist älter als der Zielbereich (23.04+); "
+                    "die Installation kann funktionieren, ist aber nicht das Hauptziel.",
+                    version=version_id,
+                )
             )
         if version and _version_at_least(version, (23, 4)) and not _version_at_least(version, (24, 4)):
             warnings.append(
-                f"Ubuntu {version_id} is end-of-life; its apt repositories may "
-                "have moved to old-releases.ubuntu.com."
+                t(
+                    "Ubuntu {version} is end-of-life; its apt repositories may "
+                    "have moved to old-releases.ubuntu.com.",
+                    "Ubuntu {version} ist am Lebensende; die apt-Quellen liegen "
+                    "möglicherweise auf old-releases.ubuntu.com.",
+                    version=version_id,
+                )
             )
         if version and _version_at_least(version, (25, 4)):
             warnings.append(
-                "Ubuntu 25.04+ uses Python 3.13 or newer. VisualopenEMS is "
-                "validated with Python 3.10-3.12; continue only after reviewing "
-                "the Python check."
+                t(
+                    "Ubuntu 25.04+ uses Python 3.13 or newer. VisualopenEMS is "
+                    "validated with Python 3.10-3.12; continue only after reviewing "
+                    "the Python check.",
+                    "Ubuntu 25.04+ nutzt Python 3.13 oder neuer. VisualopenEMS ist "
+                    "mit Python 3.10-3.12 validiert; bitte zuerst die Python-Prüfung beachten.",
+                )
             )
     elif os_id == "debian":
         family = "debian"
         supported = apt_available
         if version and not _version_at_least(version, (12,)):
             warnings.append(
-                f"Debian {version_id} is older than Debian 12; continue at your own risk."
+                t(
+                    "Debian {version} is older than Debian 12; continue at your own risk.",
+                    "Debian {version} ist älter als Debian 12; Fortsetzung auf eigenes Risiko.",
+                    version=version_id,
+                )
             )
     elif "ubuntu" in id_like:
         family = "ubuntu-like"
         supported = apt_available
         warnings.append(
-            f"{data.get('PRETTY_NAME', os_id or 'this derivative')} is not "
-            "Ubuntu itself. The apt paths are compatible, but the exact "
-            "package versions may differ."
+            t(
+                "{name} is not Ubuntu itself. The apt paths are compatible, but "
+                "the exact package versions may differ.",
+                "{name} ist nicht Ubuntu selbst. Die apt-Pfade sind kompatibel, "
+                "aber die genauen Paketversionen können abweichen.",
+                name=data.get("PRETTY_NAME", os_id or "this derivative"),
+            )
         )
     elif "debian" in id_like:
         family = "debian-like"
         supported = apt_available
         warnings.append(
-            f"{data.get('PRETTY_NAME', os_id or 'this derivative')} is not "
-            "Debian itself; package versions may differ."
+            t(
+                "{name} is not Debian itself; package versions may differ.",
+                "{name} ist nicht Debian selbst; Paketversionen können abweichen.",
+                name=data.get("PRETTY_NAME", os_id or "this derivative"),
+            )
         )
     else:
         family = "other"
         supported = False
         if apt_available:
             warnings.append(
-                f"Distribution '{os_id or 'unknown'}' is not Ubuntu/Debian. "
-                "apt is present, but the package selection was not tested."
+                t(
+                    "Distribution '{name}' is not Ubuntu/Debian. apt is present, "
+                    "but the package selection was not tested.",
+                    "Distribution '{name}' ist nicht Ubuntu/Debian. apt ist vorhanden, "
+                    "aber die Paketauswahl wurde nicht getestet.",
+                    name=os_id or "unknown",
+                )
             )
 
     if not apt_available:
-        warnings.append("apt-get was not found; this installer only supports apt systems.")
+        warnings.append(
+            t(
+                "apt-get was not found; this installer only supports apt systems.",
+                "apt-get wurde nicht gefunden; dieses Tool unterstützt nur apt-Systeme.",
+            )
+        )
     if family in {"ubuntu", "ubuntu-like", "debian", "debian-like"} and not version:
-        warnings.append("Could not parse VERSION_ID; package selection may be imprecise.")
+        warnings.append(
+            t(
+                "Could not parse VERSION_ID; package selection may be imprecise.",
+                "VERSION_ID konnte nicht gelesen werden; die Paketauswahl kann ungenau sein.",
+            )
+        )
 
     return OsInfo(
         id=os_id,
@@ -147,7 +196,13 @@ def detect_python(requested: str | None = None) -> PythonInfo:
     """Inspect the interpreter that will create the application venv."""
     candidate = Path(requested).expanduser() if requested else Path(sys.executable)
     if not candidate.is_file():
-        raise DetectionError(f"Python interpreter not found: {candidate}")
+        raise DetectionError(
+            t(
+                "Python interpreter not found: {path}",
+                "Python-Interpreter nicht gefunden: {path}",
+                path=candidate,
+            )
+        )
 
     probe = r"""
 import json, sys
@@ -177,26 +232,48 @@ print(json.dumps({
             timeout=20,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise DetectionError(f"cannot execute {candidate}: {exc}") from exc
+        raise DetectionError(
+            t("cannot execute {path}: {error}", "kann {path} nicht ausführen: {error}", path=candidate, error=exc)
+        ) from exc
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()
-        raise DetectionError(f"{candidate} failed the Python probe: {detail}")
+        raise DetectionError(
+            t(
+                "{path} failed the Python probe: {detail}",
+                "{path} hat die Python-Prüfung nicht bestanden: {detail}",
+                path=candidate,
+                detail=detail,
+            )
+        )
     try:
         info = json.loads((proc.stdout or "").strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
-        raise DetectionError(f"unexpected Python probe output from {candidate}") from exc
+        raise DetectionError(
+            t(
+                "unexpected Python probe output from {path}",
+                "unerwartete Python-Prüfausgabe von {path}",
+                path=candidate,
+            )
+        ) from exc
 
     version = (int(info["major"]), int(info["minor"]), int(info["micro"]))
     warnings: list[str] = []
     supported = (3, 10) <= version[:2] < (3, 15)
     if version[:2] >= (3, 13):
         warnings.append(
-            "Python 3.13+ is outside the validated VisualopenEMS range "
-            "(3.10-3.12). The openEMS Python bindings may fail to build; "
-            "if so, use Python 3.12 for the venv."
+            t(
+                "Python 3.13+ is outside the validated VisualopenEMS range "
+                "(3.10-3.12). The openEMS Python bindings may fail to build; "
+                "if so, use Python 3.12 for the venv.",
+                "Python 3.13+ liegt außerhalb des validierten VisualopenEMS-Bereichs "
+                "(3.10-3.12). Die openEMS-Python-Bindings können fehlschlagen; "
+                "verwende dann Python 3.12 für das venv.",
+            )
         )
     if version[:2] < (3, 10):
-        warnings.append("Python 3.10 or newer is required.")
+        warnings.append(
+            t("Python 3.10 or newer is required.", "Python 3.10 oder neuer wird benötigt.")
+        )
 
     return PythonInfo(
         path=candidate,

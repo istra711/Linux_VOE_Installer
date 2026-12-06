@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from .i18n import t
 from .ui import Console
 
 
@@ -106,7 +107,7 @@ class CommandRunner:
             self.console.info(description)
         if mutating and self.dry_run:
             line = shlex.join(command)
-            self.console.command(f"[Trockenlauf] {line}")
+            self.console.command(f"[{t('dry run', 'Trockenlauf')}] {line}")
             self._log(f"[dry-run] {line}")
             return CommandResult(tuple(command), 0, "", "", 0.0)
 
@@ -226,12 +227,21 @@ class CommandRunner:
     def _print_failure(self, result: CommandResult) -> None:
         output = result.output.strip().splitlines()
         self.console.error(
-            f"Befehl fehlgeschlagen (Exit {result.returncode}): "
-            f"{shlex.join(result.command)}"
+            t(
+                "Command failed (exit {code}): {command}",
+                "Befehl fehlgeschlagen (Exit {code}): {command}",
+                code=result.returncode,
+                command=shlex.join(result.command),
+            )
         )
         for line in output[-25:]:
             self.console.emit(f"  {line}", error=True)
         if len(output) > 25:
             self.console.error(
-                f"... {len(output) - 25} weitere Zeilen stehen im Log: {self.log_path}"
+                t(
+                    "... {count} more lines are in the log: {path}",
+                    "... {count} weitere Zeilen stehen im Log: {path}",
+                    count=len(output) - 25,
+                    path=self.log_path,
+                )
             )

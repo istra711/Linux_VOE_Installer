@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .detect import apt_lists_age_hours
+from .i18n import t
 from .model import InstallConfig, PythonInfo
 from .runner import CommandRunner
 from .ui import Console
@@ -124,7 +125,12 @@ def resolve_optional_packages(
 
 
 def apt_update(runner: CommandRunner, console: Console) -> None:
-    console.info("Aktualisiere die apt-Paketlisten (kein Upgrade installierter Pakete) ...")
+    console.info(
+        t(
+            "Updating apt package lists (no upgrade of installed packages) ...",
+            "Aktualisiere die apt-Paketlisten (kein Upgrade installierter Pakete) ...",
+        )
+    )
     runner.run(
         ["apt-get", "update", "-q"],
         sudo=True,
@@ -138,7 +144,12 @@ def apt_update(runner: CommandRunner, console: Console) -> None:
 def apt_install(runner: CommandRunner, console: Console, packages: list[str]) -> None:
     if not packages:
         return
-    console.info("Installiere fehlende Systempakete (ohne Removal, ohne Upgrade) ...")
+    console.info(
+        t(
+            "Installing missing system packages (no removal, no upgrade) ...",
+            "Installiere fehlende Systempakete (ohne Removal, ohne Upgrade) ...",
+        )
+    )
     command = [
         "env",
         "DEBIAN_FRONTEND=noninteractive",

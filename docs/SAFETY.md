@@ -4,6 +4,10 @@ Der Installer soll ein Linux-System nicht beschädigen und vorhandene
 Installationen nicht ungefragt überschreiben. Dieses Dokument beschreibt die
 Regeln und wo sie im Code umgesetzt sind.
 
+Die Tool-Texte sind standardmäßig **Englisch**; Deutsch ist über `--lang de`,
+`VOE_LANG=de` oder den Sprachumschalter der GUI verfügbar. Die
+Sicherheitsregeln sind in beiden Sprachen identisch.
+
 ## 1. Keine System-Python-Installation
 
 - Das Tool verweigert den Start als root.

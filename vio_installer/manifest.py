@@ -8,6 +8,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .i18n import t
 from .model import (
     MANAGED_BY,
     MARKER_FILENAME,
@@ -36,16 +37,29 @@ class ManifestStore:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise ManifestError(
-                f"Cannot read installer state {self.path}: {exc}. "
-                "Refusing to guess which paths belong to the installation."
+                t(
+                    "Cannot read installer state {path}: {error}. Refusing to "
+                    "guess which paths belong to the installation.",
+                    "Statusdatei {path} kann nicht gelesen werden: {error}. "
+                    "Es wird nicht geraten, welche Pfade zur Installation gehören.",
+                    path=self.path,
+                    error=exc,
+                )
             ) from exc
         if not isinstance(data, dict):
-            raise ManifestError(f"Invalid installer state in {self.path}")
+            raise ManifestError(
+                t("Invalid installer state in {path}", "Ungültige Statusdatei in {path}", path=self.path)
+            )
         schema = data.get("schema")
         if schema != SCHEMA_VERSION:
             raise ManifestError(
-                f"Unsupported state schema {schema!r} in {self.path}; "
-                f"expected {SCHEMA_VERSION}."
+                t(
+                    "Unsupported state schema {schema!r} in {path}; expected {expected}.",
+                    "Nicht unterstütztes Schema {schema!r} in {path}; erwartet {expected}.",
+                    schema=schema,
+                    path=self.path,
+                    expected=SCHEMA_VERSION,
+                )
             )
         manifest = Manifest.from_dict(data)
         if not manifest.installer_version:

@@ -6,6 +6,8 @@ import os
 import sys
 from typing import Iterable, Sequence
 
+from .i18n import t
+
 
 class UserAbort(RuntimeError):
     """The user explicitly cancelled the operation."""
@@ -57,7 +59,7 @@ class Console:
         self.emit(self._c("1;33", "WARN") + f" {text}")
 
     def error(self, text: str) -> None:
-        self.emit(self._c("1;31", "FEHLER") + f" {text}", error=True)
+        self.emit(self._c("1;31", t("ERROR", "FEHLER")) + f" {text}", error=True)
 
     def section(self, text: str) -> None:
         self.emit("")
@@ -83,23 +85,30 @@ class Console:
         """Ask a yes/no question. --yes never approves a destructive action."""
         suffix = "[Y/n]" if default else "[y/N]"
         if self.dry_run:
-            self.emit(f"{question} {suffix} [Trockenlauf: {('ja' if default else 'nein')}]")
+            self.emit(
+                f"{question} {suffix} "
+                f"[{t('dry run', 'Trockenlauf')}: "
+                f"{t('yes', 'ja') if default else t('no', 'nein')}]"
+            )
             return default
         if self.assume_yes and not destructive:
-            self.emit(f"{question} {suffix} [--yes: {'ja' if default else 'nein'}]")
+            self.emit(
+                f"{question} {suffix} [--yes: "
+                f"{t('yes', 'ja') if default else t('no', 'nein')}]"
+            )
             return default
         while True:
             try:
                 answer = input(f"{question} {suffix} ").strip().lower()
             except EOFError as exc:
-                raise UserAbort("Keine Eingabe mehr verfügbar.") from exc
+                raise UserAbort(t("No more input available.", "Keine Eingabe mehr verfügbar.")) from exc
             if not answer:
                 return default
             if answer in {"y", "yes", "j", "ja"}:
                 return True
             if answer in {"n", "no", "nein"}:
                 return False
-            self.emit("Bitte y/yes/j/ja oder n/no/nein eingeben.")
+            self.emit(t("Please enter y/yes or n/no.", "Bitte y/yes/j/ja oder n/no/nein eingeben."))
 
     def ask_text(self, question: str, *, default: str = "") -> str:
         if self.assume_yes:
@@ -108,7 +117,7 @@ class Console:
         try:
             value = input(f"{question} [{default}] ").strip()
         except EOFError as exc:
-            raise UserAbort("Keine Eingabe mehr verfügbar.") from exc
+            raise UserAbort(t("No more input available.", "Keine Eingabe mehr verfügbar.")) from exc
         return value or default
 
     def ask_choice(
@@ -122,7 +131,7 @@ class Console:
         keys = {key for key, _ in choices}
         if self.dry_run or self.assume_yes:
             chosen = default
-            self.emit(f"{question} [Trockenlauf/--yes: {chosen}]")
+            self.emit(f"{question} [{t('dry run/--yes', 'Trockenlauf/--yes')}: {chosen}]")
             return chosen
         for key, description in choices:
             self.emit(f"  [{key}] {description}")
@@ -130,24 +139,36 @@ class Console:
             try:
                 answer = input(f"{question} [{default}] ").strip().lower()
             except EOFError as exc:
-                raise UserAbort("Keine Eingabe mehr verfügbar.") from exc
+                raise UserAbort(t("No more input available.", "Keine Eingabe mehr verfügbar.")) from exc
             if not answer:
                 return default
             if answer in keys:
                 return answer
-            self.emit(f"Bitte eine der Optionen wählen: {', '.join(sorted(keys))}")
+            self.emit(
+                t(
+                    "Please choose one of: {keys}",
+                    "Bitte eine der Optionen wählen: {keys}",
+                    keys=", ".join(sorted(keys)),
+                )
+            )
 
     def confirm_phrase(self, question: str, phrase: str, *, enabled: bool = True) -> bool:
         """Typed confirmation for irreversible operations."""
         if not enabled:
             return True
         if self.dry_run or self.assume_yes:
-            self.emit(f"{question} [Trockenlauf/--yes: bestätigt]")
+            self.emit(f"{question} [{t('dry run/--yes: confirmed', 'Trockenlauf/--yes: bestätigt')}]")
             return True
         try:
-            answer = input(f"{question}\nZum Bestätigen '{phrase}' eingeben: ").strip()
+            prompt = t(
+                "{question}\nType '{phrase}' to confirm: ",
+                "{question}\nZum Bestätigen '{phrase}' eingeben: ",
+                question=question,
+                phrase=phrase,
+            )
+            answer = input(prompt).strip()
         except EOFError as exc:
-            raise UserAbort("Keine Eingabe mehr verfügbar.") from exc
+            raise UserAbort(t("No more input available.", "Keine Eingabe mehr verfügbar.")) from exc
         return answer == phrase
 
     def print_list(self, items: Iterable[str], *, indent: int = 2) -> None:

@@ -24,6 +24,7 @@ from typing import Any, Sequence
 
 from . import __version__
 from .detect import DetectionError
+from .i18n import SUPPORTED_LANGUAGES, get_language, set_language, t
 from .installer import Installer, InstallerError
 from .manifest import ManifestError, ManifestStore
 from .model import InstallConfig, InstallPaths
@@ -63,15 +64,19 @@ def _display_available() -> bool:
 
 
 def _ask_tk_install() -> bool:
-    question = (
+    question = t(
+        "The GUI needs Tkinter (package python3-tk), which is missing on this "
+        "system.\n\nInstall it now with apt-get install --no-remove --no-upgrade?",
         "Die GUI benötigt Tkinter (Paket python3-tk), das auf diesem System "
-        "fehlt.\n\nJetzt mit apt-get install --no-remove --no-upgrade installieren?"
+        "fehlt.\n\nJetzt mit apt-get install --no-remove --no-upgrade installieren?",
     )
     if sys.stdin.isatty():
         print()
         print(question)
         try:
-            answer = input("python3-tk jetzt installieren? [y/N] ").strip().lower()
+            answer = input(
+                t("Install python3-tk now? [y/N] ", "python3-tk jetzt installieren? [y/N] ")
+            ).strip().lower()
         except EOFError:
             answer = ""
         return answer in {"y", "yes", "j", "ja"}
@@ -84,8 +89,8 @@ def _ask_tk_install() -> bool:
                     "--question",
                     "--title=VisualopenEMS Installer",
                     "--text=" + question,
-                    "--ok-label=Installieren",
-                    "--cancel-label=Abbrechen",
+                    "--ok-label=" + t("Install", "Installieren"),
+                    "--cancel-label=" + t("Cancel", "Abbrechen"),
                 ],
                 check=False,
             )
@@ -114,11 +119,26 @@ def _ask_tk_install() -> bool:
 def _install_tkinter() -> bool:
     """Offer the one-time python3-tk installation before the GUI starts."""
     print()
-    print("Die GUI benötigt Tkinter (Paket python3-tk), das auf diesem System fehlt.")
-    print("Es kann jetzt mit denselben sicheren apt-Optionen installiert werden:")
+    print(
+        t(
+            "The GUI needs Tkinter (package python3-tk), which is missing on this system.",
+            "Die GUI benötigt Tkinter (Paket python3-tk), das auf diesem System fehlt.",
+        )
+    )
+    print(
+        t(
+            "It can be installed now with the same safe apt options:",
+            "Es kann jetzt mit denselben sicheren apt-Optionen installiert werden:",
+        )
+    )
     print("  apt-get install -y --no-remove --no-upgrade python3-tk")
     if not _ask_tk_install():
-        print("Bitte zuerst installieren: sudo apt install python3-tk")
+        print(
+            t(
+                "Please install it first: sudo apt install python3-tk",
+                "Bitte zuerst installieren: sudo apt install python3-tk",
+            )
+        )
         return False
     command = [
         "env",
@@ -141,17 +161,32 @@ def _install_tkinter() -> bool:
             command = ["pkexec", *command]
         else:
             print(
-                "Ohne Terminal wird pkexec für die apt-Berechtigung benötigt. "
-                "Bitte aus einem Terminal starten oder python3-tk manuell installieren."
+                t(
+                    "Without a terminal, pkexec is required for apt permission. "
+                    "Start from a terminal or install python3-tk manually.",
+                    "Ohne Terminal wird pkexec für die apt-Berechtigung benötigt. "
+                    "Bitte aus einem Terminal starten oder python3-tk manuell installieren.",
+                )
             )
             return False
     try:
         result = subprocess.run(command, check=False)
     except OSError as exc:
-        print(f"python3-tk konnte nicht installiert werden: {exc}")
+        print(
+            t(
+                "python3-tk could not be installed: {error}",
+                "python3-tk konnte nicht installiert werden: {error}",
+                error=exc,
+            )
+        )
         return False
     if result.returncode != 0:
-        print("python3-tk-Installation fehlgeschlagen.")
+        print(
+            t(
+                "python3-tk installation failed.",
+                "python3-tk-Installation fehlgeschlagen.",
+            )
+        )
         return False
     importlib.invalidate_caches()
     return True
@@ -163,7 +198,12 @@ def _ensure_tkinter(allow_apt: bool = True) -> bool:
         return True
     except ImportError:
         if not allow_apt:
-            print("Tkinter fehlt. Bitte python3-tk manuell installieren.")
+            print(
+                t(
+                    "Tkinter is missing. Please install python3-tk manually.",
+                    "Tkinter fehlt. Bitte python3-tk manuell installieren.",
+                )
+            )
             return False
         if not _install_tkinter():
             return False
@@ -171,7 +211,13 @@ def _ensure_tkinter(allow_apt: bool = True) -> bool:
             import tkinter  # noqa: F401
             return True
         except ImportError as exc:
-            print(f"Tkinter ist nach der Installation nicht importierbar: {exc}")
+            print(
+                t(
+                    "Tkinter cannot be imported after installation: {error}",
+                    "Tkinter ist nach der Installation nicht importierbar: {error}",
+                    error=exc,
+                )
+            )
             return False
 
 
@@ -222,7 +268,7 @@ class GuiConsole(Console):
         self._put(f"OK    {text}", "ok")
 
     def error(self, text: str) -> None:
-        self._put(f"FEHLER {text}", "error")
+        self._put(f"{t('ERROR', 'FEHLER')} {text}", "error")
 
     def _ask(self, question: _Question) -> Any:
         with self._pending_lock:
@@ -233,12 +279,21 @@ class GuiConsole(Console):
             if question in self._pending:
                 self._pending.remove(question)
         if question.cancelled:
-            raise UserAbort("Rückfrage im GUI abgebrochen.")
+            raise UserAbort(
+                t("Question cancelled in the GUI.", "Rückfrage im GUI abgebrochen.")
+            )
         return question.result
 
     def ask_yes_no(self, question: str, *, default: bool = False, destructive: bool = False) -> bool:
         if self.dry_run:
-            self.emit(f"{question} [Trockenlauf: {'ja' if default else 'nein'}]")
+            self.emit(
+                t(
+                    "{question} [dry run: {answer}]",
+                    "{question} [Trockenlauf: {answer}]",
+                    question=question,
+                    answer=t("yes", "ja") if default else t("no", "nein"),
+                )
+            )
             return default
         if self.assume_yes and not destructive:
             return default
@@ -259,7 +314,14 @@ class GuiConsole(Console):
         default: str,
     ) -> str:
         if self.dry_run or self.assume_yes:
-            self.emit(f"{question} [Trockenlauf/--yes: {default}]")
+            self.emit(
+                t(
+                    "{question} [dry run/--yes: {answer}]",
+                    "{question} [Trockenlauf/--yes: {answer}]",
+                    question=question,
+                    answer=default,
+                )
+            )
             return default
         return str(
             self._ask(
@@ -304,7 +366,7 @@ class _ChoiceDialog:
     ) -> None:
         self.result: str | None = None
         self.top = tk.Toplevel(parent)
-        self.top.title("Rückfrage")
+        self.top.title(t("Question", "Rückfrage"))
         self.top.transient(parent)
         self.top.resizable(False, False)
         body = ttk.Frame(self.top, padding=14)
@@ -322,9 +384,9 @@ class _ChoiceDialog:
             ).pack(anchor="w", pady=2)
         buttons = ttk.Frame(body)
         buttons.pack(fill="x", pady=(12, 0))
-        ttk.Button(buttons, text="Abbrechen", command=self._cancel).pack(
-            side="right", padx=(6, 0)
-        )
+        ttk.Button(
+            buttons, text=t("Cancel", "Abbrechen"), command=self._cancel
+        ).pack(side="right", padx=(6, 0))
         ttk.Button(buttons, text="OK", command=self._ok).pack(side="right")
         self.top.protocol("WM_DELETE_WINDOW", self._cancel)
         self.top.bind("<Escape>", lambda _event: self._cancel())
@@ -350,7 +412,7 @@ class _PhraseDialog:
         self.phrase = phrase
         self.result = False
         self.top = tk.Toplevel(parent)
-        self.top.title("Bestätigung")
+        self.top.title(t("Confirmation", "Bestätigung"))
         self.top.transient(parent)
         self.top.resizable(False, False)
         body = ttk.Frame(self.top, padding=14)
@@ -360,7 +422,11 @@ class _PhraseDialog:
         )
         ttk.Label(
             body,
-            text=f"Zum Bestätigen „{phrase}“ eingeben:",
+            text=t(
+                "Type “{phrase}” to confirm:",
+                "Zum Bestätigen „{phrase}“ eingeben:",
+                phrase=phrase,
+            ),
             font=("TkDefaultFont", 9, "bold"),
         ).pack(anchor="w", pady=(0, 4))
         self.entry = ttk.Entry(body, width=32)
@@ -370,12 +436,12 @@ class _PhraseDialog:
         self.top.bind("<Escape>", lambda _event: self._cancel())
         buttons = ttk.Frame(body)
         buttons.pack(fill="x", pady=(12, 0))
-        ttk.Button(buttons, text="Abbrechen", command=self._cancel).pack(
-            side="right", padx=(6, 0)
-        )
-        ttk.Button(buttons, text="Löschen bestätigen", command=self._ok).pack(
-            side="right"
-        )
+        ttk.Button(
+            buttons, text=t("Cancel", "Abbrechen"), command=self._cancel
+        ).pack(side="right", padx=(6, 0))
+        ttk.Button(
+            buttons, text=t("Confirm deletion", "Löschen bestätigen"), command=self._ok
+        ).pack(side="right")
         self.top.protocol("WM_DELETE_WINDOW", self._cancel)
         self.top.grab_set()
         self.top.focus_force()
@@ -384,8 +450,12 @@ class _PhraseDialog:
     def _ok(self) -> None:
         if self.entry.get().strip() != self.phrase:
             messagebox.showerror(
-                "Bestätigung",
-                f"Der Text stimmt nicht. Erwartet: {self.phrase}",
+                t("Confirmation", "Bestätigung"),
+                t(
+                    "The text does not match. Expected: {phrase}",
+                    "Der Text stimmt nicht. Erwartet: {phrase}",
+                    phrase=self.phrase,
+                ),
                 parent=self.top,
             )
             self.entry.focus_set()
@@ -470,8 +540,12 @@ class InstallerApp:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.after(100, self._poll)
         self._append_log(
-            f"VisualopenEMS Linux-Installer {__version__}\n"
-            "Erst „Plan prüfen“ (Trockenlauf) ausführen, dann installieren.\n",
+            t(
+                f"VisualopenEMS Linux Installer {__version__}\n"
+                "Run \"Check plan\" (dry run) first, then install.\n",
+                f"VisualopenEMS Linux-Installer {__version__}\n"
+                "Erst „Plan prüfen“ (Trockenlauf) ausführen, dann installieren.\n",
+            ),
             "info",
         )
         self._refresh_state()
@@ -488,28 +562,51 @@ class InstallerApp:
 
         title = ttk.Label(
             outer,
-            text="VisualopenEMS unter Linux installieren",
+            text=t(
+                "Install VisualopenEMS on Linux",
+                "VisualopenEMS unter Linux installieren",
+            ),
             font=("TkDefaultFont", 15, "bold"),
         )
         title.grid(row=0, column=0, sticky="w")
+        language_frame = ttk.Frame(outer)
+        language_frame.grid(row=0, column=1, sticky="e")
+        ttk.Label(language_frame, text=t("Language", "Sprache")).pack(
+            side="left", padx=(0, 4)
+        )
+        self.language_combo = ttk.Combobox(
+            language_frame,
+            values=list(SUPPORTED_LANGUAGES.values()),
+            state="readonly",
+            width=10,
+        )
+        self.language_combo.set(SUPPORTED_LANGUAGES.get(get_language(), "English"))
+        self.language_combo.pack(side="left")
+        self.language_combo.bind("<<ComboboxSelected>>", self._on_language_changed)
         ttk.Label(
             outer,
-            text=(
+            text=t(
+                "User-local installation with venv, openEMS 0.37, safety checks "
+                "and confirmation prompts.",
                 "Benutzereigene Installation mit venv, openEMS 0.37, "
-                "Sicherheitsprüfungen und Rückfragen."
+                "Sicherheitsprüfungen und Rückfragen.",
             ),
-        ).grid(row=1, column=0, sticky="w", pady=(2, 10))
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 10))
 
-        targets = ttk.LabelFrame(outer, text="Ziele", padding=10)
-        targets.grid(row=2, column=0, sticky="ew")
+        targets = ttk.LabelFrame(outer, text=t("Targets", "Ziele"), padding=10)
+        targets.grid(row=2, column=0, columnspan=2, sticky="ew")
         targets.columnconfigure(1, weight=1)
-        self._path_row(targets, 0, "Basisordner", self.base_dir, True)
-        self._path_row(targets, 1, "openEMS-Prefix", self.openems_prefix, True)
-        self._path_row(targets, 2, "openEMS-Cache", self.openems_cache, True)
+        self._path_row(targets, 0, t("Base directory", "Basisordner"), self.base_dir, True)
+        self._path_row(
+            targets, 1, t("openEMS prefix", "openEMS-Prefix"), self.openems_prefix, True
+        )
+        self._path_row(
+            targets, 2, t("openEMS cache", "openEMS-Cache"), self.openems_cache, True
+        )
         self._path_row(targets, 3, "Python", self.python_path, False)
 
-        versions = ttk.LabelFrame(outer, text="Versionen", padding=10)
-        versions.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        versions = ttk.LabelFrame(outer, text=t("Versions", "Versionen"), padding=10)
+        versions.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         versions.columnconfigure(1, weight=1)
         versions.columnconfigure(3, weight=1)
         ttk.Label(versions, text="VisualopenEMS").grid(row=0, column=0, sticky="w")
@@ -521,80 +618,109 @@ class InstallerApp:
             row=0, column=3, sticky="ew", padx=(6, 0)
         )
 
-        options = ttk.LabelFrame(outer, text="Optionen", padding=10)
-        options.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        options = ttk.LabelFrame(outer, text=t("Options", "Optionen"), padding=10)
+        options.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         for column in range(3):
             options.columnconfigure(column, weight=1)
         ttk.Checkbutton(
-            options, text="openEMS/CSXCAD bauen", variable=self.install_openems
+            options,
+            text=t("Build openEMS/CSXCAD", "openEMS/CSXCAD bauen"),
+            variable=self.install_openems,
         ).grid(row=0, column=0, sticky="w")
         ttk.Checkbutton(
-            options, text="FreeCAD per apt", variable=self.install_freecad
+            options,
+            text=t("FreeCAD via apt", "FreeCAD per apt"),
+            variable=self.install_freecad,
         ).grid(row=0, column=1, sticky="w")
         ttk.Checkbutton(
-            options, text="FFmpeg per apt", variable=self.install_ffmpeg
+            options,
+            text=t("FFmpeg via apt", "FFmpeg per apt"),
+            variable=self.install_ffmpeg,
         ).grid(row=0, column=2, sticky="w")
         ttk.Checkbutton(
-            options, text="Trockenlauf (nichts ändern)", variable=self.dry_run
+            options,
+            text=t("Dry run (change nothing)", "Trockenlauf (nichts ändern)"),
+            variable=self.dry_run,
         ).grid(row=1, column=0, sticky="w")
         ttk.Checkbutton(
-            options, text="Keine apt-Pakete (--no-apt)", variable=self.no_apt
+            options,
+            text=t("No apt packages (--no-apt)", "Keine apt-Pakete (--no-apt)"),
+            variable=self.no_apt,
         ).grid(row=1, column=1, sticky="w")
         ttk.Checkbutton(
-            options, text="Untested OS erlauben", variable=self.allow_untested_os
+            options,
+            text=t("Allow untested OS", "Untested OS erlauben"),
+            variable=self.allow_untested_os,
         ).grid(row=1, column=2, sticky="w")
         ttk.Checkbutton(
-            options, text="Untested Python erlauben", variable=self.allow_untested_python
+            options,
+            text=t("Allow untested Python", "Untested Python erlauben"),
+            variable=self.allow_untested_python,
         ).grid(row=2, column=0, sticky="w")
-        ttk.Label(options, text="Mindestens frei (GB):").grid(
+        ttk.Label(options, text=t("Minimum free (GB):", "Mindestens frei (GB):")).grid(
             row=2, column=1, sticky="e", padx=(0, 6)
         )
         ttk.Spinbox(
             options, from_=0, to=100, textvariable=self.min_free_gb, width=8
         ).grid(row=2, column=2, sticky="w")
 
-        uninstall_box = ttk.LabelFrame(outer, text="Nur für Deinstallation", padding=10)
-        uninstall_box.grid(row=5, column=0, sticky="ew", pady=(8, 0))
+        uninstall_box = ttk.LabelFrame(
+            outer, text=t("Uninstall options", "Nur für Deinstallation"), padding=10
+        )
+        uninstall_box.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         ttk.Checkbutton(
-            uninstall_box, text="Arbeitsdaten/Templates löschen", variable=self.remove_work
+            uninstall_box,
+            text=t("Delete work data/templates", "Arbeitsdaten/Templates löschen"),
+            variable=self.remove_work,
         ).grid(row=0, column=0, sticky="w")
         ttk.Checkbutton(
-            uninstall_box, text="Build-Cache löschen", variable=self.purge_cache
+            uninstall_box,
+            text=t("Delete build cache", "Build-Cache löschen"),
+            variable=self.purge_cache,
         ).grid(row=0, column=1, sticky="w")
         ttk.Checkbutton(
-            uninstall_box, text="Endgültig löschen (auch Logs/Status)", variable=self.purge
+            uninstall_box,
+            text=t(
+                "Delete permanently (also logs/state)",
+                "Endgültig löschen (auch Logs/Status)",
+            ),
+            variable=self.purge,
         ).grid(row=0, column=2, sticky="w")
 
         buttons = ttk.Frame(outer)
-        buttons.grid(row=6, column=0, sticky="ew", pady=(10, 4))
-        self.btn_plan = ttk.Button(buttons, text="Plan prüfen", command=self.on_plan)
+        buttons.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(10, 4))
+        self.btn_plan = ttk.Button(
+            buttons, text=t("Check plan", "Plan prüfen"), command=self.on_plan
+        )
         self.btn_plan.pack(side="left")
         self.btn_install = ttk.Button(
-            buttons, text="Installieren", command=self.on_install
+            buttons, text=t("Install", "Installieren"), command=self.on_install
         )
         self.btn_install.pack(side="left", padx=(6, 0))
         self.btn_reinstall = ttk.Button(
-            buttons, text="Neu installieren", command=self.on_reinstall
+            buttons, text=t("Reinstall", "Neu installieren"), command=self.on_reinstall
         )
         self.btn_reinstall.pack(side="left", padx=(6, 0))
         self.btn_uninstall = ttk.Button(
-            buttons, text="Deinstallieren", command=self.on_uninstall
+            buttons, text=t("Uninstall", "Deinstallieren"), command=self.on_uninstall
         )
         self.btn_uninstall.pack(side="left", padx=(6, 0))
-        self.btn_status = ttk.Button(buttons, text="Status", command=self.on_status)
+        self.btn_status = ttk.Button(
+            buttons, text=t("Status", "Status"), command=self.on_status
+        )
         self.btn_status.pack(side="left", padx=(6, 0))
-        ttk.Button(buttons, text="Log speichern", command=self.on_save_log).pack(
-            side="right"
-        )
-        ttk.Button(buttons, text="Log leeren", command=self.on_clear_log).pack(
-            side="right", padx=(0, 6)
-        )
+        ttk.Button(
+            buttons, text=t("Save log", "Log speichern"), command=self.on_save_log
+        ).pack(side="right")
+        ttk.Button(
+            buttons, text=t("Clear log", "Log leeren"), command=self.on_clear_log
+        ).pack(side="right", padx=(0, 6))
 
         self.progress = ttk.Progressbar(outer, mode="indeterminate")
-        self.progress.grid(row=7, column=0, sticky="ew", pady=(2, 6))
+        self.progress.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(2, 6))
 
-        log_frame = ttk.LabelFrame(outer, text="Log", padding=4)
-        log_frame.grid(row=8, column=0, sticky="nsew")
+        log_frame = ttk.LabelFrame(outer, text=t("Log", "Log"), padding=4)
+        log_frame.grid(row=8, column=0, columnspan=2, sticky="nsew")
         outer.rowconfigure(8, weight=1)
         self.log = scrolledtext.ScrolledText(
             log_frame,
@@ -609,9 +735,9 @@ class InstallerApp:
         self.log.tag_configure("ok", foreground="#1a7f37")
         self.log.tag_configure("info", foreground="#202124")
 
-        self.status_var = tk.StringVar(value="Bereit.")
+        self.status_var = tk.StringVar(value=t("Ready.", "Bereit."))
         ttk.Label(outer, textvariable=self.status_var, anchor="w").grid(
-            row=9, column=0, sticky="ew", pady=(6, 0)
+            row=9, column=0, columnspan=2, sticky="ew", pady=(6, 0)
         )
 
     def _path_row(self, parent, row: int, label: str, variable, directory: bool) -> None:
@@ -621,7 +747,7 @@ class InstallerApp:
         )
         ttk.Button(
             parent,
-            text="Wählen…",
+            text=t("Choose…", "Wählen…"),
             command=lambda: self._browse(variable, directory),
         ).grid(row=row, column=2, sticky="e", pady=2)
 
@@ -632,13 +758,13 @@ class InstallerApp:
             chosen = filedialog.askdirectory(
                 parent=self.root,
                 initialdir=str(initial) if initial.exists() else str(Path.home()),
-                title="Ordner wählen",
+                title=t("Choose folder", "Ordner wählen"),
             )
         else:
             chosen = filedialog.askopenfilename(
                 parent=self.root,
                 initialdir=str(initial.parent) if initial.parent.exists() else str(Path.home()),
-                title="Python-Interpreter wählen",
+                title=t("Choose Python interpreter", "Python-Interpreter wählen"),
             )
         if chosen:
             variable.set(chosen)
@@ -648,7 +774,12 @@ class InstallerApp:
         try:
             minimum = float(self.min_free_gb.get().replace(",", "."))
         except ValueError:
-            raise InstallerError("Mindestens freier Speicher ist keine Zahl.") from None
+            raise InstallerError(
+                t(
+                    "Minimum free space is not a number.",
+                    "Mindestens freier Speicher ist keine Zahl.",
+                )
+            ) from None
         return InstallConfig(
             action=action,
             dry_run=bool(self.dry_run.get() or force_dry_run),
@@ -695,7 +826,7 @@ class InstallerApp:
         try:
             config = self._config(action, force_dry_run=force_dry_run)
         except InstallerError as exc:
-            messagebox.showerror("Eingabe", str(exc), parent=self.root)
+            messagebox.showerror(t("Input", "Eingabe"), str(exc), parent=self.root)
             return
         paths = InstallPaths.defaults(
             home=Path.home(),
@@ -715,11 +846,24 @@ class InstallerApp:
             verbose=True,
         )
         self._set_running(True)
+        action_label = {
+            "install": t("INSTALL", "INSTALLATION"),
+            "reinstall": t("REINSTALL", "NEUINSTALLATION"),
+            "uninstall": t("UNINSTALL", "DEINSTALLATION"),
+            "status": t("STATUS", "STATUS"),
+        }.get(action, action.upper())
         self._append_log(
-            f"\n--- {action.upper()} startet ---\nLog: {log_path}\n",
+            t(
+                "\n--- {action} starts ---\nLog: {log}\n",
+                "\n--- {action} startet ---\nLog: {log}\n",
+                action=action_label,
+                log=log_path,
+            ),
             "info",
         )
-        self.status_var.set(f"{action} läuft ...")
+        self.status_var.set(
+            t("{action} running ...", "{action} läuft ...", action=action_label)
+        )
 
         def worker() -> None:
             code = 1
@@ -728,8 +872,12 @@ class InstallerApp:
             if not sys.stdin.isatty() and shutil.which("pkexec"):
                 privilege = "pkexec"
                 self.console.info(
-                    "Hinweis: GUI ohne Terminal; apt verwendet pkexec "
-                    "(PolicyKit-Passwortdialog)."
+                    t(
+                        "Note: GUI without a terminal; apt uses pkexec "
+                        "(PolicyKit password dialog).",
+                        "Hinweis: GUI ohne Terminal; apt verwendet pkexec "
+                        "(PolicyKit-Passwortdialog).",
+                    )
                 )
             try:
                 runner = CommandRunner(
@@ -742,7 +890,9 @@ class InstallerApp:
                 installer = Installer(config, self.console, paths, store, runner)
                 code = int(installer.run())
             except UserAbort as exc:
-                self.console.warning(f"Abgebrochen: {exc}")
+                self.console.warning(
+                    t("Cancelled: {reason}", "Abgebrochen: {reason}", reason=exc)
+                )
                 code = 1
             except (
                 InstallerError,
@@ -801,11 +951,24 @@ class InstallerApp:
             self.exit_code = int(code)
             self._set_running(False)
             if code == 0:
-                self.status_var.set("Fertig.")
-                self._append_log("\nFertig.\n", "ok")
+                self.status_var.set(t("Done.", "Fertig."))
+                self._append_log(f"\n{t('Done.', 'Fertig.')}\n", "ok")
             else:
-                self.status_var.set(f"Beendet mit Fehler (Exit {code}).")
-                self._append_log(f"\nBeendet mit Exit {code}.\n", "error")
+                self.status_var.set(
+                    t(
+                        "Finished with an error (exit {code}).",
+                        "Beendet mit Fehler (Exit {code}).",
+                        code=code,
+                    )
+                )
+                self._append_log(
+                    t(
+                        "\nFinished with exit {code}.\n",
+                        "\nBeendet mit Exit {code}.\n",
+                        code=code,
+                    ),
+                    "error",
+                )
             self._refresh_state()
         self.root.after(100, self._poll)
 
@@ -813,7 +976,7 @@ class InstallerApp:
         try:
             if question.kind == "yesno":
                 question.result = messagebox.askyesno(
-                    "Rückfrage",
+                    t("Question", "Rückfrage"),
                     question.text,
                     icon="question",
                     default="yes" if question.default else "no",
@@ -832,7 +995,7 @@ class InstallerApp:
                     question.result = dialog.result
             elif question.kind == "text":
                 result = simpledialog.askstring(
-                    "Eingabe",
+                    t("Input", "Eingabe"),
                     question.text,
                     initialvalue=str(question.default),
                     parent=self.root,
@@ -846,7 +1009,14 @@ class InstallerApp:
                 question.result = bool(dialog.result)
         except Exception as exc:  # noqa: BLE001 - never leave the worker blocked
             question.cancelled = True
-            self._append_log(f"Rückfrage fehlgeschlagen: {exc}\n", "error")
+            self._append_log(
+                t(
+                    "Question failed: {error}\n",
+                    "Rückfrage fehlgeschlagen: {error}\n",
+                    error=exc,
+                ),
+                "error",
+            )
         finally:
             question.event.set()
 
@@ -861,17 +1031,24 @@ class InstallerApp:
     def on_save_log(self) -> None:
         path = filedialog.asksaveasfilename(
             parent=self.root,
-            title="Log speichern",
+            title=t("Save log", "Log speichern"),
             defaultextension=".txt",
-            filetypes=[("Text", "*.txt"), ("Alle Dateien", "*.*")],
+            filetypes=[
+                (t("Text", "Text"), "*.txt"),
+                (t("All files", "Alle Dateien"), "*.*"),
+            ],
         )
         if not path:
             return
         try:
             Path(path).write_text(self._log_text, encoding="utf-8")
-            self.status_var.set(f"Log gespeichert: {path}")
+            self.status_var.set(
+                t("Log saved: {path}", "Log gespeichert: {path}", path=path)
+            )
         except OSError as exc:
-            messagebox.showerror("Log speichern", str(exc), parent=self.root)
+            messagebox.showerror(
+                t("Save log", "Log speichern"), str(exc), parent=self.root
+            )
 
     def on_clear_log(self) -> None:
         self._log_text = ""
@@ -886,24 +1063,59 @@ class InstallerApp:
         except ManifestError:
             manifest = None
         if manifest is None:
-            self.status_var.set("Keine verwaltete Installation gefunden.")
+            self.status_var.set(
+                t(
+                    "No managed installation found.",
+                    "Keine verwaltete Installation gefunden.",
+                )
+            )
         else:
             self.status_var.set(
-                f"Installiert: {manifest.visualopenems_ref} "
-                f"(Status: {manifest.status})"
+                t(
+                    "Installed: {ref} (status: {status})",
+                    "Installiert: {ref} (Status: {status})",
+                    ref=manifest.visualopenems_ref,
+                    status=manifest.status,
+                )
             )
 
     # ------------------------------------------------------------------- close
     def _on_close(self) -> None:
         if self.running:
             messagebox.showwarning(
-                "Installation läuft",
-                "Bitte warten, bis der aktuelle Vorgang beendet ist. "
-                "Ein Abbruch mitten im Build kann Dateien zurücklassen.",
+                t("Installation running", "Installation läuft"),
+                t(
+                    "Please wait until the current operation has finished. "
+                    "Interrupting a build can leave files behind.",
+                    "Bitte warten, bis der aktuelle Vorgang beendet ist. "
+                    "Ein Abbruch mitten im Build kann Dateien zurücklassen.",
+                ),
                 parent=self.root,
             )
             return
         self.root.destroy()
+
+    def _on_language_changed(self, _event=None) -> None:
+        if self.running:
+            self.language_combo.set(
+                SUPPORTED_LANGUAGES.get(get_language(), "English")
+            )
+            return
+        label = self.language_combo.get()
+        code = next(
+            (key for key, value in SUPPORTED_LANGUAGES.items() if value == label),
+            get_language(),
+        )
+        if code == get_language():
+            return
+        set_language(code)
+        old_log = self._log_text
+        for child in self.root.winfo_children():
+            child.destroy()
+        self._build()
+        self._log_text = ""
+        self._append_log(old_log, "info")
+        self._refresh_state()
 
     def run(self) -> int:
         self.root.mainloop()
@@ -914,15 +1126,22 @@ def run_gui(
     initial_action: str = "install",
     *,
     initial_config: InstallConfig | None = None,
+    language: str | None = None,
     allow_apt: bool = True,
 ) -> int:
+    if language:
+        set_language(language)
     if not sys.platform.startswith("linux"):
-        print("Die GUI des Installers läuft nur unter Linux.")
+        print(t("The installer GUI runs on Linux only.", "Die GUI des Installers läuft nur unter Linux."))
         return 1
     if not _display_available():
         print(
-            "Keine grafische Sitzung gefunden (DISPLAY/WAYLAND_DISPLAY fehlt). "
-            "Bitte die CLI verwenden: python3 install.py"
+            t(
+                "No graphical session found (DISPLAY/WAYLAND_DISPLAY missing). "
+                "Use the CLI: python3 install.py",
+                "Keine grafische Sitzung gefunden (DISPLAY/WAYLAND_DISPLAY fehlt). "
+                "Bitte die CLI verwenden: python3 install.py",
+            )
         )
         return 1
     if not _ensure_tkinter(allow_apt=allow_apt):
@@ -935,5 +1154,11 @@ def run_gui(
         )
         return app.run()
     except Exception as exc:  # noqa: BLE001 - Tk can fail on exotic displays
-        print(f"GUI konnte nicht gestartet werden: {exc}")
+        print(
+            t(
+                "GUI could not be started: {error}",
+                "GUI konnte nicht gestartet werden: {error}",
+                error=exc,
+            )
+        )
         return 1

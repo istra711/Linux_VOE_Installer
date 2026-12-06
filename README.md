@@ -1,4 +1,4 @@
-# VisualopenEMS Linux Installer
+﻿# VisualopenEMS Linux Installer
 
 Ein eigenständiges Installationswerkzeug für **VisualopenEMS** und **openEMS**
 unter Ubuntu/Debian (primär Ubuntu 23.04 und neuer).
@@ -10,6 +10,10 @@ werden.
 > **Status: Alpha.** Die Unit-Tests und der Trockenlauf sind implementiert; ein
 > vollständiger Lauf auf einem frischen Ubuntu-Desktop sollte vor einer
 > Veröffentlichung noch einmal geprüft werden.
+
+**Sprache:** Die Oberfläche ist standardmäßig **Englisch**. Deutsch ist über
+`--lang de`, `VOE_LANG=de` oder den Sprachumschalter in der GUI verfügbar.
+Diese README bleibt auf Deutsch; die Tool-Texte sind zweisprachig.
 
 ---
 
@@ -92,7 +96,7 @@ Details: [docs/SAFETY.md](docs/SAFETY.md).
 ### Grafische Oberfläche
 
 ```bash
-cd VisualOpenEMS_Installer
+cd Linux_VOE_Installer
 python3 install-gui.py
 # oder:
 python3 install.py --gui
@@ -106,6 +110,7 @@ Die GUI bietet:
 - Buttons für **Plan prüfen**, **Installieren**, **Neu installieren**,
   **Deinstallieren** und **Status**
 - Live-Log mit farbigen Warnungen/Fehlern und „Log speichern“
+- Sprachumschalter **English/Deutsch** (Standard: English)
 - dieselben Sicherheitsabfragen wie die CLI, als modale Dialoge
 
 Falls `python3-tk` fehlt, fragt der Start einmalig, ob das kleine Paket mit
@@ -118,7 +123,7 @@ für apt sichtbar ist. Wird sie ohne Terminal gestartet, verwendet der Installer
 ### Kommandozeile
 
 ```bash
-cd VisualOpenEMS_Installer
+cd Linux_VOE_Installer
 python3 install.py
 ```
 
@@ -285,6 +290,7 @@ funktionieren.
 
 | Option | Bedeutung |
 |---|---|
+| `--lang {en,de}` | Oberflächensprache; Standard `en` |
 | `--dry-run` | nur prüfen und Plan anzeigen |
 | `-y`, `--yes` | nicht interaktiv bestätigen |
 | `-v`, `--verbose` | Befehle und Ausgaben ausführlicher |

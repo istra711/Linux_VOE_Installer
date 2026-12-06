@@ -13,6 +13,8 @@ def test_help(capsys):
     out = capsys.readouterr().out
     assert "install" in out
     assert "uninstall" in out
+    assert "Safe installer" in out
+    assert "--lang" in out
 
 
 def test_install_parser_defaults():
@@ -39,10 +41,16 @@ def test_install_is_refused_on_non_linux(capsys):
     # The test suite runs on Windows; this is the expected safety response.
     assert main(["install", "--dry-run", "-y"]) == 1
     captured = capsys.readouterr()
-    assert "nur unter Linux" in captured.err or "nur unter Linux" in captured.out
+    assert "on Linux only" in captured.err or "on Linux only" in captured.out
 
 
 def test_gui_is_refused_on_non_linux(capsys):
     assert main(["--gui"]) == 1
     captured = capsys.readouterr()
-    assert "nur unter Linux" in captured.out
+    assert "runs on Linux only" in captured.out
+
+
+def test_german_language(capsys):
+    assert main(["--lang", "de", "install", "--dry-run", "-y"]) == 1
+    captured = capsys.readouterr()
+    assert "nur unter Linux" in captured.err or "nur unter Linux" in captured.out
