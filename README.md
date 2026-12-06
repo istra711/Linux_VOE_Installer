@@ -3,9 +3,9 @@
 Ein eigenständiges Installationswerkzeug für **VisualopenEMS** und **openEMS**
 unter Ubuntu/Debian (primär Ubuntu 23.04 und neuer).
 
-Das Projekt ist bewusst **getrennt** von `FreeCAD_OpenEMS_GUI`. Es ändert den
-VisualopenEMS-Quellcode nicht und kann unabhängig versioniert und veröffentlicht
-werden.
+Das Projekt ist bewusst **getrennt** vom VisualopenEMS-Hauptprojekt. Es ändert
+den VisualopenEMS-Quellcode nicht und kann unabhängig versioniert und
+veröffentlicht werden.
 
 > **Status: Alpha.** Die Unit-Tests und der Trockenlauf sind implementiert; ein
 > vollständiger Lauf auf einem frischen Ubuntu-Desktop sollte vor einer
