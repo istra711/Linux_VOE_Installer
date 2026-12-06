@@ -972,7 +972,7 @@ class Installer:
         if still_missing:
             apt_install(self.runner, self.console, still_missing)
 
-        optional_available = (
+        optional_candidates = (
             []
             if self.config.no_openems
             else [
@@ -981,7 +981,11 @@ class Installer:
                 if package_available(self.runner, name)
             ]
         )
-        optional_missing = missing_packages(self.runner, optional_available)
+        optional_missing, _ = resolve_optional_packages(
+            self.runner,
+            optional_candidates,
+            optional=set(optional_candidates),
+        )
         if optional_missing:
             try:
                 apt_install(self.runner, self.console, optional_missing)
@@ -996,7 +1000,7 @@ class Installer:
                     )
                 )
 
-        remaining = verify_packages(self.runner, available)
+        remaining = verify_packages(self.runner, packages)
         if remaining:
             raise InstallerError(
                 t(

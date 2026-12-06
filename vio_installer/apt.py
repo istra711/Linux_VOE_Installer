@@ -12,7 +12,8 @@ APT_UPDATE_MAX_AGE_HOURS = 24.0
 
 GUI_RUNTIME_PACKAGES = [
     "libgl1",
-    "libglib2.0-0",
+    # Ubuntu 24.04 / Mint 22 renamed this package during the t64 transition.
+    "libglib2.0-0t64|libglib2.0-0",
     "libegl1",
     "libxkbcommon-x11-0",
     "libxcb-cursor0",
@@ -79,6 +80,11 @@ def build_package_plan(config: InstallConfig, python: PythonInfo) -> list[str]:
     return list(dict.fromkeys(packages))
 
 
+def _alternatives(spec: str) -> list[str]:
+    """A package spec may be ``preferred|fallback`` (e.g. t64 transitions)."""
+    return [part.strip() for part in str(spec).split("|") if part.strip()]
+
+
 def _status_installed(runner: CommandRunner, package: str) -> bool:
     result = runner.query(
         ["dpkg-query", "-W", "-f=${Status}", package],
@@ -88,18 +94,22 @@ def _status_installed(runner: CommandRunner, package: str) -> bool:
 
 
 def package_installed(runner: CommandRunner, package: str) -> bool:
-    return _status_installed(runner, package)
+    return any(_status_installed(runner, name) for name in _alternatives(package))
 
 
 def missing_packages(runner: CommandRunner, packages: list[str]) -> list[str]:
     if not packages:
         return []
-    return [package for package in packages if not _status_installed(runner, package)]
+    return [package for package in packages if not package_installed(runner, package)]
+
+
+def _single_available(runner: CommandRunner, package: str) -> bool:
+    result = runner.query(["apt-cache", "show", package], timeout=20)
+    return result.returncode == 0 and bool(result.stdout.strip())
 
 
 def package_available(runner: CommandRunner, package: str) -> bool:
-    result = runner.query(["apt-cache", "show", package], timeout=20)
-    return result.returncode == 0 and bool(result.stdout.strip())
+    return any(_single_available(runner, name) for name in _alternatives(package))
 
 
 def resolve_optional_packages(
@@ -108,19 +118,27 @@ def resolve_optional_packages(
     *,
     optional: set[str],
 ) -> tuple[list[str], list[str]]:
-    """Split requested packages into available and unavailable ones.
+    """Resolve package specs to concrete packages that still need installing.
 
-    Optional packages that the distribution does not carry are silently
-    dropped; required packages are returned in the second list so the caller
-    can abort with a useful message.
+    Alternatives separated by ``|`` are tried in order.  Already installed
+    specs are skipped, so an installed package that is no longer present in
+    the current apt index cannot block the installation.  Optional specs that
+    the distribution does not carry are silently dropped; required specs are
+    returned in the second list so the caller can abort with a useful message.
     """
     available: list[str] = []
     unavailable: list[str] = []
-    for package in packages:
-        if package_available(runner, package):
-            available.append(package)
-        elif package not in optional:
-            unavailable.append(package)
+    for spec in packages:
+        if package_installed(runner, spec):
+            continue
+        chosen = next(
+            (name for name in _alternatives(spec) if _single_available(runner, name)),
+            None,
+        )
+        if chosen is not None:
+            available.append(chosen)
+        elif spec not in optional:
+            unavailable.append(spec)
     return available, unavailable
 
 
