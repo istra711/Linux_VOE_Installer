@@ -105,6 +105,16 @@ def test_alternative_chooses_available_package():
     assert unavailable == []
 
 
+def test_alternative_installed_is_not_installed_again():
+    runner = FakeRunner(installed={"libglib2.0-0t64"})
+    spec = "libglib2.0-0t64|libglib2.0-0"
+    available, unavailable = apt.resolve_optional_packages(
+        runner, [spec], optional=set()
+    )
+    assert available == []
+    assert unavailable == []
+
+
 def test_optional_packages_are_dropped_when_unavailable():
     runner = FakeRunner(available={"cmake"})
     available, unavailable = apt.resolve_optional_packages(
