@@ -1,3 +1,4 @@
-"""VisualopenEMS Linux installer package."""
+﻿"""VisualopenEMS Linux installer package."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
+
