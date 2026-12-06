@@ -556,11 +556,43 @@ class InstallerApp:
 
     # ------------------------------------------------------------------ layout
     def _build(self) -> None:
-        outer = ttk.Frame(self.root, padding=12)
-        outer.grid(row=0, column=0, sticky="nsew")
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
+        self.root.rowconfigure(1, weight=0)
+
+        self.paned = ttk.Panedwindow(self.root, orient=tk.VERTICAL)
+        self.paned.grid(row=0, column=0, sticky="nsew")
+
+        form_pane = ttk.Frame(self.paned)
+        form_pane.columnconfigure(0, weight=1)
+        form_pane.rowconfigure(0, weight=1)
+        self.form_canvas = tk.Canvas(
+            form_pane,
+            highlightthickness=0,
+            borderwidth=0,
+            background=self.root.cget("background"),
+        )
+        self.form_canvas.grid(row=0, column=0, sticky="nsew")
+        form_scroll = ttk.Scrollbar(
+            form_pane, orient="vertical", command=self.form_canvas.yview
+        )
+        form_scroll.grid(row=0, column=1, sticky="ns")
+        self.form_canvas.configure(yscrollcommand=form_scroll.set)
+
+        outer = ttk.Frame(self.form_canvas, padding=12)
         outer.columnconfigure(0, weight=1)
+        self._form_window = self.form_canvas.create_window(
+            (0, 0), window=outer, anchor="nw"
+        )
+        outer.bind("<Configure>", self._update_form_scrollregion)
+        self.form_canvas.bind("<Configure>", self._resize_form_canvas)
+        self.paned.add(form_pane, weight=4)
+
+        log_pane = ttk.Frame(self.paned)
+        log_pane.columnconfigure(0, weight=1)
+        log_pane.rowconfigure(0, weight=1)
+        self.paned.add(log_pane, weight=2)
+        self._log_pane = log_pane
 
         title_frame = ttk.Frame(outer)
         title_frame.grid(row=0, column=0, sticky="w")
@@ -730,9 +762,8 @@ class InstallerApp:
         self.progress = ttk.Progressbar(outer, mode="indeterminate")
         self.progress.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(2, 6))
 
-        log_frame = ttk.LabelFrame(outer, text=t("Log", "Log"), padding=4)
-        log_frame.grid(row=8, column=0, columnspan=2, sticky="nsew")
-        outer.rowconfigure(8, weight=1)
+        log_frame = ttk.LabelFrame(self._log_pane, text=t("Log", "Log"), padding=4)
+        log_frame.grid(row=0, column=0, sticky="nsew")
         self.log = scrolledtext.ScrolledText(
             log_frame,
             height=16,
@@ -747,9 +778,56 @@ class InstallerApp:
         self.log.tag_configure("info", foreground="#202124")
 
         self.status_var = tk.StringVar(value=t("Ready.", "Bereit."))
-        ttk.Label(outer, textvariable=self.status_var, anchor="w").grid(
-            row=9, column=0, columnspan=2, sticky="ew", pady=(6, 0)
+        ttk.Label(self.root, textvariable=self.status_var, anchor="w", padding=(12, 4)).grid(
+            row=1, column=0, sticky="ew"
         )
+        self._bind_form_mousewheel(outer)
+        self.form_canvas.bind("<MouseWheel>", self._on_form_mousewheel, add="+")
+        self.form_canvas.bind("<Button-4>", self._on_form_mousewheel, add="+")
+        self.form_canvas.bind("<Button-5>", self._on_form_mousewheel, add="+")
+        self.root.after(120, self._set_initial_sash)
+
+    def _update_form_scrollregion(self, _event=None) -> None:
+        try:
+            self.form_canvas.configure(scrollregion=self.form_canvas.bbox("all"))
+        except Exception:
+            pass
+
+    def _resize_form_canvas(self, event) -> None:
+        try:
+            self.form_canvas.itemconfigure(self._form_window, width=event.width)
+        except Exception:
+            pass
+        self._update_form_scrollregion()
+
+    def _bind_form_mousewheel(self, widget) -> None:
+        for child in widget.winfo_children():
+            self._bind_form_mousewheel(child)
+        try:
+            widget.bind("<MouseWheel>", self._on_form_mousewheel, add="+")
+            widget.bind("<Button-4>", self._on_form_mousewheel, add="+")
+            widget.bind("<Button-5>", self._on_form_mousewheel, add="+")
+        except Exception:
+            pass
+
+    def _on_form_mousewheel(self, event):
+        if getattr(event, "num", None) == 4:
+            step = -1
+        elif getattr(event, "num", None) == 5:
+            step = 1
+        else:
+            delta = int(getattr(event, "delta", 0) or 0)
+            step = -1 if delta > 0 else 1
+        self.form_canvas.yview_scroll(step, "units")
+        return "break"
+
+    def _set_initial_sash(self) -> None:
+        try:
+            height = self.paned.winfo_height()
+            if height > 100:
+                self.paned.sashpos(0, max(260, int(height * 0.62)))
+        except Exception:
+            pass
 
     def _path_row(self, parent, row: int, label: str, variable, directory: bool) -> None:
         ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", pady=2)

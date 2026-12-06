@@ -5,7 +5,7 @@ from vio_installer.cli import build_parser, main
 
 def test_version(capsys):
     assert main(["--version"]) == 0
-    assert "0.1.3" in capsys.readouterr().out
+    assert "0.1.4" in capsys.readouterr().out
 
 
 def test_help(capsys):

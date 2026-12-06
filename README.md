@@ -110,6 +110,8 @@ Die GUI bietet:
 - Buttons für **Plan prüfen**, **Installieren**, **Neu installieren**,
   **Deinstallieren** und **Status**
 - Live-Log mit farbigen Warnungen/Fehlern und „Log speichern“
+- vertikale Scrollbar im Formularbereich für kleine Bildschirme
+- verschiebbarer Trenner zwischen Formular und Log: Log-Höhe frei anpassbar
 - Sprachumschalter **English/Deutsch** (Standard: English)
 - dieselben Sicherheitsabfragen wie die CLI, als modale Dialoge
 
