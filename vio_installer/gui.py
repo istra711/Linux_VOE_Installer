@@ -476,7 +476,7 @@ class InstallerApp:
     ) -> None:
         self.initial_action = initial_action
         self.root = tk.Tk()
-        self.root.title("VisualopenEMS Installer")
+        self.root.title(f"VisualopenEMS Installer {__version__}")
         self.root.geometry("1000x780")
         self.root.minsize(820, 640)
         try:
@@ -562,15 +562,24 @@ class InstallerApp:
         self.root.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
 
+        title_frame = ttk.Frame(outer)
+        title_frame.grid(row=0, column=0, sticky="w")
         title = ttk.Label(
-            outer,
+            title_frame,
             text=t(
                 "Install VisualopenEMS on Linux",
                 "VisualopenEMS unter Linux installieren",
             ),
             font=("TkDefaultFont", 15, "bold"),
         )
-        title.grid(row=0, column=0, sticky="w")
+        title.pack(side="left")
+        self.version_label = ttk.Label(
+            title_frame,
+            text=f"Version {__version__}",
+            font=("TkDefaultFont", 9, "bold"),
+            foreground="#4a6fa5",
+        )
+        self.version_label.pack(side="left", padx=(12, 0), pady=(4, 0))
         language_frame = ttk.Frame(outer)
         language_frame.grid(row=0, column=1, sticky="e")
         ttk.Label(language_frame, text=t("Language", "Sprache")).pack(
