@@ -542,8 +542,10 @@ class InstallerApp:
         self._append_log(
             t(
                 f"VisualopenEMS Linux Installer {__version__}\n"
+                f"Code: {Path(__file__).resolve().parent}\n"
                 "Run \"Check plan\" (dry run) first, then install.\n",
                 f"VisualopenEMS Linux-Installer {__version__}\n"
+                f"Code: {Path(__file__).resolve().parent}\n"
                 "Erst „Plan prüfen“ (Trockenlauf) ausführen, dann installieren.\n",
             ),
             "info",
